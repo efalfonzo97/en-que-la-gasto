@@ -1,66 +1,113 @@
 import Link from "next/link";
-import { getContext } from "@/lib/data";
-import { currentMonth, formatCompact, formatMoney, isMonth } from "@/lib/format";
-import { fixedStatus, getBudgets, getContributions, getFixedExpenses, getMonthTransactions, getProjects } from "@/lib/queries";
+import { getContext, spaceLabel } from "@/lib/data";
+import { currentMonth, formatCompact, formatMoney, isMonth, monthLabel, monthRange, shiftMonth } from "@/lib/format";
+import {
+  fixedStatus,
+  getAllTransactions,
+  getBudgets,
+  getClosings,
+  getContributions,
+  getProjectsIn,
+  getSavingsUntil,
+  getSettlements,
+} from "@/lib/queries";
 import { budgetRows } from "@/lib/budgets";
 import { formatMonths } from "@/lib/emergency";
 import { loadEmergency } from "@/lib/emergency-data";
 import { BudgetList } from "@/components/budget-list";
 import { projectProgress } from "@/lib/projects";
 import { monthSummary } from "@/lib/summary";
-import { getView, withQuery } from "@/lib/view";
+import { withQuery } from "@/lib/view";
+import { loadSpaceData, lensFor } from "@/lib/space-data";
+import { sharesBySpace } from "@/lib/personal";
+import { groupBalances, simplifyDebts } from "@/lib/balances";
+import { carryOver } from "@/lib/closing";
+import { getMembersIn, getCategoriesIn } from "@/lib/queries";
 import { MonthPicker } from "@/components/month-picker";
-import { ViewToggle } from "@/components/view-toggle";
 import { Donut } from "@/components/donut";
 import { Gauge } from "@/components/gauge";
+import { confirmClosing, settleUp } from "./espacios/actions";
 
-const FLOW_COLORS = { gastos: "#f2444f", pendientes: "#f5a524", ahorros: "#3b82f6", disponible: "#2ea89a" };
-const MEMBER_COLORS = ["#2ea89a", "#8b5cf6", "#f5a524"];
-const PROJECT_COLORS = ["#3b82f6", "#8b5cf6", "#2ea89a", "#f5a524"];
+const FLOW_COLORS = { gastos: "#e5484d", pendientes: "#d97706", ahorros: "#3b82f6", disponible: "#2ea89a" };
+const MEMBER_COLORS = ["#2ea89a", "#8b5cf6", "#3b82f6", "#d97706", "#e5484d"];
+const PROJECT_COLORS = ["#3b82f6", "#8b5cf6", "#2ea89a", "#d97706"];
 const MAX_HOME_PROJECTS = 4;
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const month = isMonth(params.mes) ? params.mes : currentMonth();
-  const view = await getView(params.vista);
+  const prevMonth = shiftMonth(month, -1);
   const ctx = await getContext();
-  const [transactions, fixed, allProjects, budgetData, emergency] = await Promise.all([
-    getMonthTransactions(ctx, month),
-    getFixedExpenses(ctx),
-    getProjects(ctx),
+  const personal = ctx.isPersonal;
+  const { start } = monthRange(month);
+  const prevStart = monthRange(prevMonth).start;
+  const { next } = monthRange(month);
+  const savingSpaces = personal ? ctx.spaces.map((s) => s.id) : [ctx.space.id];
+
+  const [data, allProjects, budgetData, emergency, closingData, savingsRaw, groupExpenses, settlementData] = await Promise.all([
+    loadSpaceData(ctx, prevStart, next),
+    getProjectsIn(ctx, personal ? ctx.spaces.map((s) => s.id) : [ctx.space.id]),
     getBudgets(ctx),
     loadEmergency(ctx),
+    getClosings(ctx, ctx.space.id),
+    getSavingsUntil(ctx, savingSpaces, next),
+    personal || ctx.members.length < 2 ? Promise.resolve([]) : getAllTransactions(ctx),
+    personal || ctx.members.length < 2 ? Promise.resolve({ ready: false, settlements: [] }) : getSettlements(ctx),
   ]);
-  const personal = view === "yo";
 
-  // Proyectos activos (en "solo lo mío", los compartidos y los propios). El fondo de emergencia tiene su propio bloque.
+  const transactions = data.transactions.filter((t) => t.date >= start);
+  const prevTransactions = data.transactions.filter((t) => t.date < start);
+  const rawMonth = data.raw.filter((t) => t.date >= start);
+  const s = monthSummary(transactions, fixedStatus(data.fixed, rawMonth), data.members, data.categories, null);
+  const prev = monthSummary(prevTransactions, [], data.members, data.categories, null);
+
+  // Ahorrado en total (proyectos y ahorros sin proyecto), en pesos, hasta fin de este mes.
+  let savedTotal = 0;
+  if (personal) {
+    const ids = ctx.spaces.map((sp) => sp.id);
+    const [members, categories] = await Promise.all([getMembersIn(ctx, ids), getCategoriesIn(ctx, ids)]);
+    savedTotal = lensFor(ctx, savingsRaw, members, categories)
+      .transactions.filter((t) => t.currency === "ARS")
+      .reduce((sum, t) => sum + t.amount, 0);
+  } else {
+    savedTotal = savingsRaw.filter((t) => t.currency === "ARS").reduce((sum, t) => sum + t.amount, 0);
+  }
+
+  // Lo que sobró del mes anterior: solo suma si se confirmó.
+  const carry = carryOver(closingData.closings, month, prev.available);
+  const prevHadActivity = prevTransactions.length > 0;
+  const askCarry = closingData.ready && carry.confirmed === null && prevHadActivity;
+  const total = s.available + (carry.confirmed ?? 0) + savedTotal;
+  const backHref = withQuery("/", { mes: params.mes ? month : null });
+
+  // Proyectos activos (el fondo de emergencia tiene su propio bloque).
   const emergencyId = emergency.project?.id;
   const projects = allProjects.filter(
-    (p) => !p.archived && p.id !== emergencyId && (!personal || !p.for_member || p.for_member === ctx.me.id),
+    (p) =>
+      !p.archived &&
+      p.id !== emergencyId &&
+      (p.household_id === ctx.space.id || ctx.spaces.some((sp) => sp.id === p.household_id && p.for_member === sp.meId)),
   );
   const contributions = projects.length ? await getContributions(ctx, projects.map((p) => p.id)) : [];
   const projectRows = projects.map((p) => ({ project: p, progress: projectProgress(p, contributions, ctx.members) }));
-  const s = monthSummary(transactions, fixedStatus(fixed, transactions), ctx.members, ctx.categories, personal ? ctx.me.id : null);
-  const mine = s.perMember.find((p) => p.member.id === ctx.me.id);
-  const budgets = budgetRows(budgetData.budgets, ctx.categories, transactions);
+  const budgets = budgetRows(budgetData.budgets, ctx.categories, rawMonth);
   const overBudget = budgets.filter((b) => b.level !== "ok").length;
   const emergencyMonths = emergency.fund?.months ?? 6;
+  const groupShares = personal ? sharesBySpace(transactions) : [];
 
-  // Torta del inicio: a dónde fueron los ingresos del mes.
-  // Cada fila lleva a Movimientos con ese detalle, en el mismo mes y la misma vista.
-  const detail = (q: Record<string, string>) =>
-    withQuery("/movimientos", { p: "mes", f: `${month}-01`, vista: view, ...q });
-  const incomeHref = detail({ t: "ingresos", lista: "1" });
-  const flow: { id: string; label: string; total: number; shown?: number; color: string; href: string }[] = [
+  // Torta: a dónde fueron los ingresos del mes. Cada fila lleva al detalle en Movimientos.
+  const detail = (q: Record<string, string>) => withQuery("/movimientos", { p: "mes", f: `${month}-01`, ...q });
+  const flow = [
     { id: "gastos", label: "Gastos", total: s.spent, color: FLOW_COLORS.gastos, href: detail({ estado: "pagado" }) },
     { id: "pendientes", label: "Pendientes", total: s.pending, color: FLOW_COLORS.pendientes, href: detail({ t: "todos", estado: "pendiente", fijos: "1" }) },
-    { id: "ahorros", label: "Ahorros", total: s.saved, color: FLOW_COLORS.ahorros, href: detail({ t: "ahorros", lista: "1" }) },
+    { id: "ahorros", label: "Ahorro y proyectos", total: s.saved, color: FLOW_COLORS.ahorros, href: detail({ t: "ahorros", lista: "1" }) },
     { id: "disponible", label: "Libre tras pendientes", total: Math.max(s.afterPending, 0), shown: s.afterPending, color: FLOW_COLORS.disponible, href: detail({ t: "todos" }) },
   ];
-  const fixedHref = withQuery("/movimientos", { mes: month, fijos: "1" }) + "#fijos";
   const flowTotal = flow.reduce((sum, f) => sum + f.total, 0);
+  const fixedHref = withQuery("/movimientos", { mes: month, fijos: "1" }) + "#fijos";
 
-  // Aportes a lo compartido, con el usuario que inició sesión primero.
+  // Grupo: quién puso cuánto en el mes y cuentas acumuladas para quedar a mano.
+  const shared = !personal && ctx.members.length > 1;
   const sharedRows = [...s.perMember]
     .sort((a, b) => Number(b.member.id === ctx.me.id) - Number(a.member.id === ctx.me.id))
     .map((p, i) => ({
@@ -69,40 +116,110 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       pct: s.sharedTotal ? (p.contributed / s.sharedTotal) * 100 : 0,
       color: MEMBER_COLORS[i % MEMBER_COLORS.length],
     }));
+  const debts = shared ? simplifyDebts(groupBalances(groupExpenses, settlementData.settlements, ctx.members)) : [];
+  const memberName = (id: string) => (id === ctx.me.id ? "vos" : (ctx.members.find((m) => m.id === id)?.name ?? "alguien"));
+  const prevLabel = monthLabel(carry.prevMonth).split(" ")[0].toLowerCase();
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold">{ctx.me.name}</h1>
-          <p className="text-sm text-muted">{personal ? "Viendo solo lo tuyo" : `Viendo todo ${ctx.household.name}`}</p>
+          <h1 className="truncate text-2xl font-bold">{personal ? ctx.me.name : ctx.space.name}</h1>
+          <p className="text-sm text-muted">
+            {personal ? "Tus finanzas personales" : `${ctx.members.length} ${ctx.members.length === 1 ? "persona" : "personas"} · compartido`}
+          </p>
         </div>
-        <ViewToggle view={view} path="/" query={{ mes: params.mes ? month : null }} variant="iconos" />
+        <Link href="/espacios" className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-sm font-semibold">
+          {spaceLabel(ctx.space)}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+          <span className="sr-only">Cambiar de espacio</span>
+        </Link>
       </div>
       {params.cargado && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm">Movimiento guardado ✓</p>}
+      {typeof params.error === "string" && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">{params.error}</p>}
       <MonthPicker month={month} basePath="/" />
 
-      <section className="card space-y-4">
+      <section className="card space-y-3">
+        <h2 className="text-sm font-semibold">{personal ? "Tu mes en un bloque" : "El grupo en un bloque"}</h2>
+        <div className="grid grid-cols-3 gap-2">
+          <Link href={detail({ t: "ingresos", lista: "1" })} className="rounded-xl bg-emerald-50 p-2.5 dark:bg-emerald-950/40">
+            <span className="block text-xs text-muted">Ingresos</span>
+            <span className="block truncate text-sm font-bold tabular-nums text-income">{formatMoney(s.income)}</span>
+          </Link>
+          <Link href={detail({ estado: "pagado" })} className="rounded-xl bg-red-50 p-2.5 dark:bg-red-950/40">
+            <span className="block text-xs text-muted">Egresos</span>
+            <span className="block truncate text-sm font-bold tabular-nums text-danger">{formatMoney(s.spent)}</span>
+          </Link>
+          <Link href={detail({ t: "ahorros", lista: "1" })} className="rounded-xl bg-blue-50 p-2.5 dark:bg-blue-950/40">
+            <span className="block text-xs text-muted">Ahorro</span>
+            <span className="block truncate text-sm font-bold tabular-nums text-blue-700 dark:text-blue-300">{formatMoney(s.saved)}</span>
+          </Link>
+        </div>
+        {groupShares.length > 0 && (
+          <p className="text-xs text-muted">
+            Incluye tu parte de lo compartido: {groupShares.map((g) => `${g.name} ${formatMoney(g.total)}`).join(" y ")}.
+          </p>
+        )}
+      </section>
+
+      {askCarry && (
+        <section className="card space-y-3 border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40">
+          <h2 className="font-semibold">¿Cerraste {prevLabel} con {formatMoney(carry.suggested)} de sobra?</h2>
+          <p className="text-sm text-muted">
+            Fijate en tus cuentas. Hasta que lo confirmes no se suma a tu plata, así no ves un disponible que no tenés.
+          </p>
+          <form action={confirmClosing} className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="month" value={carry.prevMonth} />
+            <input type="hidden" name="next" value={backHref} />
+            <div className="min-w-0 flex-1">
+              <label className="label" htmlFor="carry-amount">Lo que sobró</label>
+              <input className="input" id="carry-amount" name="amount" inputMode="decimal" defaultValue={String(Math.max(carry.suggested, 0))} />
+            </div>
+            <button className="btn">Confirmar</button>
+          </form>
+        </section>
+      )}
+
+      <section className="card space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm text-muted">Total disponible</p>
-            <p className={`text-3xl font-bold tabular-nums ${s.available < 0 ? "text-danger" : ""}`}>
-              {formatMoney(s.available)}
-            </p>
-            {s.pending > 0 && (
-              <p className="text-sm text-muted">
-                Después de pagar los pendientes:{" "}
-                <span className={`font-semibold tabular-nums ${s.afterPending < 0 ? "text-danger" : "text-foreground"}`}>
-                  {formatMoney(s.afterPending)}
-                </span>
-              </p>
-            )}
+            <p className="text-sm text-muted">{personal ? "Tu plata total" : "Plata total del grupo"}</p>
+            <p className={`text-3xl font-bold tabular-nums ${total < 0 ? "text-danger" : ""}`}>{formatMoney(total)}</p>
           </div>
           <Link href={withQuery("/movimientos", { mes: month })} className="btn-ghost shrink-0 px-3 py-1.5 text-sm">
             Movimientos ›
           </Link>
         </div>
+        <ul className="divide-y divide-border text-sm">
+          <li className="flex justify-between gap-2 py-2">
+            <span>Disponible este mes</span>
+            <span className={`font-semibold tabular-nums ${s.available < 0 ? "text-danger" : ""}`}>{formatMoney(s.available)}</span>
+          </li>
+          {closingData.ready && (
+            <li className={`flex justify-between gap-2 py-2 ${carry.confirmed === null ? "text-muted" : ""}`}>
+              <span>{carry.confirmed === null ? `Sobró de ${prevLabel} · falta confirmar` : `Sobró de ${prevLabel}`}</span>
+              <span className="font-semibold tabular-nums">
+                {formatMoney(carry.confirmed ?? (prevHadActivity ? carry.suggested : 0))}
+              </span>
+            </li>
+          )}
+          <li className="flex justify-between gap-2 py-2">
+            <span>Ahorrado en proyectos y ahorros</span>
+            <span className="font-semibold tabular-nums text-violet-700 dark:text-violet-300">{formatMoney(savedTotal)}</span>
+          </li>
+        </ul>
+        {s.pending > 0 && (
+          <p className="text-xs text-muted">
+            Después de pagar los pendientes del mes te quedan {formatMoney(s.afterPending)} libres.
+          </p>
+        )}
+        {!closingData.ready && <p className="text-xs text-muted">Falta correr la migración 0006 en Supabase (ver README).</p>}
+      </section>
 
+      <section className="card space-y-3">
+        <h2 className="text-sm font-semibold">A dónde fue {personal ? "tu" : "el"} ingreso</h2>
         <div className="flex flex-col items-center gap-4 sm:grid sm:grid-cols-[auto_minmax(0,1fr)]">
           <Donut
             size="lg"
@@ -112,21 +229,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             caption="ingresos"
           />
           <ul className="w-full min-w-0 divide-y divide-border text-sm">
-            <li>
-              <Link href={incomeHref} className="flex items-center gap-2 py-2">
-                <span className="min-w-0 flex-1 font-medium">Ingresos</span>
-                <span className="font-semibold tabular-nums text-income">{formatMoney(s.income)}</span>
-                <span className="text-muted" aria-hidden>›</span>
-              </Link>
-            </li>
             {flow.map((f) => (
               <li key={f.id}>
                 <Link href={f.href} className="flex items-center gap-2 py-2">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: f.color }} aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{f.label}</span>
-                  <span className={`tabular-nums ${(f.shown ?? f.total) < 0 ? "text-danger" : ""}`}>
-                    {formatMoney(f.shown ?? f.total)}
-                  </span>
+                  <span className={`tabular-nums ${(f.shown ?? f.total) < 0 ? "text-danger" : ""}`}>{formatMoney(f.shown ?? f.total)}</span>
                   <span className="text-muted" aria-hidden>›</span>
                 </Link>
               </li>
@@ -136,59 +244,73 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         {s.hasUsd && <p className="text-xs text-muted">Los movimientos en dólares no entran en estos totales.</p>}
       </section>
 
-      {ctx.members.length > 1 && (
+      {shared && (
         <section className="card space-y-3">
-          <h2 className="font-semibold">Tu parte de lo compartido</h2>
+          <h2 className="font-semibold">Quién puso cuánto</h2>
           {s.sharedTotal === 0 ? (
             <p className="text-sm text-muted">Todavía no hay gastos compartidos este mes.</p>
           ) : (
-            <>
-              <div className="flex flex-col items-center gap-4 sm:grid sm:grid-cols-[auto_minmax(0,1fr)]">
-                <Donut
-                  size="sm"
-                  slices={sharedRows.map((r) => ({ id: r.member.id, total: r.contributed, color: r.color }))}
-                  total={s.sharedTotal}
-                  caption="compartido"
-                />
-                <ul className="w-full min-w-0 space-y-2 text-sm">
-                  {sharedRows.map((r) => (
-                    <li key={r.member.id} className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.color }} aria-hidden />
-                        <span className="min-w-0 flex-1 truncate font-medium">{r.isMe ? `Vos (${r.member.name})` : r.member.name}</span>
-                        <span className="tabular-nums text-muted">{Math.round(r.pct)}%</span>
-                      </div>
-                      <p className="pl-4.5 tabular-nums">{formatMoney(r.contributed)}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {mine && (
-                <p className="border-t border-border pt-2 text-sm text-muted">
-                  Pusiste {formatMoney(mine.contributed)} y te correspondía {formatMoney(mine.share)}.{" "}
-                  {Math.abs(mine.balance) < 1
-                    ? "Están a mano."
-                    : mine.balance > 0
-                      ? `Tenés ${formatMoney(mine.balance)} a favor.`
-                      : `Te faltan poner ${formatMoney(-mine.balance)}.`}
-                </p>
-              )}
-            </>
+            <ul className="space-y-2 text-sm">
+              {sharedRows.map((r) => (
+                <li key={r.member.id}>
+                  <div className="flex justify-between gap-2">
+                    <span className={r.isMe ? "font-semibold" : ""}>{r.isMe ? `Vos (${r.member.name})` : r.member.name}</span>
+                    <span className="tabular-nums">{formatMoney(r.contributed)}</span>
+                  </div>
+                  <div className="mt-1 h-2 rounded-full bg-border">
+                    <div className="h-2 rounded-full" style={{ width: `${Math.round(r.pct)}%`, background: r.color }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       )}
 
-      {(emergency.ready || emergency.estimate.monthly > 0) && (
+      {shared && settlementData.ready && (
+        <section id="cuentas" className="card space-y-3">
+          <h2 className="font-semibold">Cuentas claras</h2>
+          {debts.length === 0 ? (
+            <p className="text-sm text-muted">Están a mano.</p>
+          ) : (
+            <>
+              <p className="text-sm text-muted">Para quedar a mano:</p>
+              <ul className="divide-y divide-border text-sm">
+                {debts.map((d) => (
+                  <li key={`${d.from}-${d.to}`} className="flex items-center gap-2 py-2">
+                    <span className="min-w-0 flex-1">
+                      {d.from === ctx.me.id ? (
+                        <>Le debés <b className="tabular-nums">{formatMoney(d.amount)}</b> a {memberName(d.to)}</>
+                      ) : d.to === ctx.me.id ? (
+                        <>{memberName(d.from)} te debe <b className="tabular-nums">{formatMoney(d.amount)}</b></>
+                      ) : (
+                        <>{memberName(d.from)} le debe <b className="tabular-nums">{formatMoney(d.amount)}</b> a {memberName(d.to)}</>
+                      )}
+                    </span>
+                    <form action={settleUp}>
+                      <input type="hidden" name="from" value={d.from} />
+                      <input type="hidden" name="to" value={d.to} />
+                      <input type="hidden" name="amount" value={String(d.amount)} />
+                      <button className="btn-ghost px-3 py-1.5 text-sm">Saldar</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="text-xs text-muted">Se acumula mes a mes hasta que alguien toca Saldar.</p>
+        </section>
+      )}
+
+      {emergency.ready && (emergency.project || (!personal && emergency.estimate.monthly > 0)) && (
         <section className="card space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-semibold">🛟 Fondo de emergencia</h2>
+            <h2 className="font-semibold">Fondo de emergencia</h2>
             <Link href="/emergencia" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">
               {emergency.project ? "Ver ›" : "Armar ›"}
             </Link>
           </div>
-          {!emergency.ready ? (
-            <p className="text-sm text-muted">Falta correr la migración 0005 en Supabase para activarlo (ver README).</p>
-          ) : emergency.project && emergency.progress ? (
+          {emergency.project && emergency.progress ? (
             <Link href="/emergencia" className="block">
               <Gauge
                 pct={emergency.covered === null ? null : (emergency.covered / emergencyMonths) * 100}
@@ -201,46 +323,36 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 detail={`${formatMoney(emergency.progress.total, emergency.project.currency)} de ${formatMoney(emergency.project.target_amount, emergency.project.currency)}`}
               />
             </Link>
-          ) : emergency.estimate.monthly > 0 ? (
+          ) : (
             <p className="text-sm text-muted">
               Gastan unos {formatMoney(emergency.estimate.monthly)} por mes en lo esencial. Cubrir 6 meses son{" "}
               <span className="font-semibold text-foreground">{formatMoney(emergency.estimate.monthly * 6)}</span>.
             </p>
-          ) : (
-            <p className="text-sm text-muted">Apartá plata para cubrir lo esencial si se corta un ingreso.</p>
           )}
         </section>
       )}
 
-      {budgetData.ready && (
+      {budgetData.ready && budgets.length > 0 && (
         <section className="card space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="font-semibold">Presupuestos</h2>
               {overBudget > 0 && (
                 <p className="text-sm text-danger">
-                  ⚠️ {overBudget === 1 ? "1 categoría está" : `${overBudget} categorías están`} cerca o pasadas del tope
+                  {overBudget === 1 ? "1 categoría está" : `${overBudget} categorías están`} cerca o pasadas del tope
                 </p>
               )}
             </div>
-            <Link href="/presupuestos" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">
-              {budgets.length ? "Editar ›" : "Poner topes ›"}
-            </Link>
+            <Link href="/presupuestos" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">Editar ›</Link>
           </div>
-          {budgets.length === 0 ? (
-            <p className="text-sm text-muted">Poné un tope por categoría y te aviso cuando llegues al 80%.</p>
-          ) : (
-            <BudgetList rows={budgets} />
-          )}
+          <BudgetList rows={budgets} />
         </section>
       )}
 
       <section className="card space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">Proyectos</h2>
-          <Link href="/proyectos" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">
-            Proyectos ›
-          </Link>
+          <h2 className="font-semibold">{personal ? "Tus proyectos" : "Proyectos"}</h2>
+          <Link href="/proyectos" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">Ver todos ›</Link>
         </div>
         {projectRows.length === 0 ? (
           <p className="text-sm text-muted">
@@ -248,26 +360,19 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             <Link href="/proyectos/nuevo" className="text-accent">Crear uno</Link>
           </p>
         ) : (
-          <>
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-4">
-              {projectRows.slice(0, MAX_HOME_PROJECTS).map(({ project: p, progress }, i) => (
-                <li key={p.id} className="min-w-0">
-                  <Link href={`/proyectos/${p.id}`} className="block">
-                    <Gauge
-                      size="xs"
-                      pct={progress.pct}
-                      color={PROJECT_COLORS[i % PROJECT_COLORS.length]}
-                      label={p.title}
-                      detail={`${formatMoney(progress.total, p.currency)} de ${formatMoney(p.target_amount, p.currency)}`}
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {projectRows.length > MAX_HOME_PROJECTS && (
-              <p className="text-xs text-muted">Y {projectRows.length - MAX_HOME_PROJECTS} más en la sección Proyectos.</p>
-            )}
-          </>
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-4">
+            {projectRows.slice(0, MAX_HOME_PROJECTS).map(({ project: p, progress }, i) => (
+              <li key={p.id} className="min-w-0">
+                <Gauge
+                  size="xs"
+                  pct={progress.pct}
+                  color={PROJECT_COLORS[i % PROJECT_COLORS.length]}
+                  label={p.title}
+                  detail={`${formatMoney(progress.total, p.currency)} de ${formatMoney(p.target_amount, p.currency)}`}
+                />
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
@@ -301,11 +406,14 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               ))}
             </ul>
           )}
-          <Link href={fixedHref} className="block text-sm text-accent">
-            Ver fijos del mes
-          </Link>
+          <Link href={fixedHref} className="block text-sm text-accent">Ver fijos del mes</Link>
         </div>
       </details>
+
+      <Link href={withQuery("/resumen", {})} className="btn flex w-full justify-between">
+        <span>Ver resumen general</span>
+        <span aria-hidden>›</span>
+      </Link>
     </div>
   );
 }

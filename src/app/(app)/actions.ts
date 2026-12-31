@@ -67,8 +67,11 @@ export async function saveTransaction(_: FormState, formData: FormData): Promise
         : {}),
   };
 
+  // Al editar no se cambia de espacio: el movimiento queda en el grupo donde se cargó.
+  const { household_id: _space, ...changes } = row;
+  void _space;
   const { error } = id
-    ? await supabase.from("transactions").update(row).eq("id", id)
+    ? await supabase.from("transactions").update(changes).eq("id", id)
     : await supabase.from("transactions").insert(row);
   if (error) return { error: error.message };
 
@@ -78,7 +81,8 @@ export async function saveTransaction(_: FormState, formData: FormData): Promise
 
 export async function deleteTransaction(formData: FormData) {
   const { supabase } = await getContext();
-  await supabase.from("transactions").delete().eq("id", str(formData, "id"));
+  const { error } = await supabase.from("transactions").delete().eq("id", str(formData, "id"));
+  if (error) redirect(`/movimientos?error=${encodeURIComponent("No se pudo borrar: " + error.message)}`);
   refresh();
   redirect("/movimientos");
 }
@@ -91,8 +95,8 @@ export async function payFixed(formData: FormData) {
   if (!fixed) return;
 
   const amount = parseAmount(str(formData, "amount")) ?? Number(fixed.amount);
-  await supabase.from("transactions").insert({
-    household_id: me.household_id,
+  const { error } = await supabase.from("transactions").insert({
+    household_id: fixed.household_id,
     type: "egreso",
     status: "pagado",
     date: str(formData, "date") || today(),
@@ -105,6 +109,7 @@ export async function payFixed(formData: FormData) {
     account_id: fixed.account_id,
     fixed_expense_id: fixed.id,
   });
+  if (error) redirect(`/movimientos?fijos=1&error=${encodeURIComponent("No se pudo marcar como pagado: " + error.message)}#fijos`);
   refresh();
 }
 
