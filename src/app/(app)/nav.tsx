@@ -8,7 +8,7 @@ const ITEMS = [
   { href: "/movimientos", label: "Movimientos", icon: "📋" },
   { href: "/cargar", label: "Cargar", icon: "➕", primary: true },
   { href: "/proyectos", label: "Proyectos", icon: "🎯" },
-  { href: "/config", label: "Ajustes", icon: "⚙️" },
+  { href: "/perfil", label: "Perfil", icon: "👤" },
 ];
 
 export function BottomNav() {
@@ -20,7 +20,8 @@ export function BottomNav() {
           const active =
             item.href === "/"
               ? pathname === "/"
-              : pathname.startsWith(item.href) || (item.href === "/movimientos" && pathname.startsWith("/fijos"));
+              : pathname.startsWith(item.href) || (item.href === "/movimientos" && (pathname.startsWith("/fijos") || pathname.startsWith("/resumen"))) ||
+                (item.href === "/perfil" && (pathname.startsWith("/config") || pathname.startsWith("/espacios")));
           return (
             <li key={item.href}>
               <Link

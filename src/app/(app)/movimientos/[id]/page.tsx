@@ -7,12 +7,36 @@ import { formatPct, splitAmounts } from "@/lib/split";
 import { TransactionForm } from "@/components/transaction-form";
 import { deleteTransaction } from "../../actions";
 import { ConfirmButton } from "@/components/confirm-button";
+import { selectSpace } from "../../espacios/actions";
 
 export default async function EditTransactionPage({ params }: PageProps<"/movimientos/[id]">) {
   const { id } = await params;
   const ctx = await getContext();
   const tx = await getTransaction(ctx, id);
   if (!tx) notFound();
+
+  // Un movimiento de otro grupo se edita desde ese grupo.
+  if (tx.household_id !== ctx.space.id) {
+    const owner = ctx.spaces.find((sp) => sp.id === tx.household_id);
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-bold">{tx.description || "Movimiento"}</h1>
+        <section className="card space-y-3">
+          <p className="text-3xl font-bold tabular-nums">{formatMoney(tx.amount, tx.currency)}</p>
+          <p className="text-sm text-muted">
+            Es del grupo <b>{owner?.name ?? "otro grupo"}</b>. Para editarlo o borrarlo, entrá a ese grupo.
+          </p>
+          {owner && (
+            <form action={selectSpace}>
+              <input type="hidden" name="id" value={owner.id} />
+              <button className="btn w-full">Ir a {owner.name}</button>
+            </form>
+          )}
+        </section>
+        <Link href="/movimientos" className="btn-ghost w-full">Volver</Link>
+      </div>
+    );
+  }
 
   const shared = tx.type === "egreso" && !tx.for_member && ctx.members.length > 1;
   const parts = shared ? splitAmounts(tx, ctx.members) : [];

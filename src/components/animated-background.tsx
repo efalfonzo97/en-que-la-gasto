@@ -13,6 +13,13 @@ const COINS = [
   { x: "91%", size: 16, dur: 23, delay: 18, sway: "22px" },
 ];
 
+// El gato de la app, más chico y entre las monedas.
+const CATS = [
+  { x: "15%", size: 16, dur: 31, delay: 10, sway: "-20px" },
+  { x: "44%", size: 14, dur: 34, delay: 21, sway: "18px" },
+  { x: "73%", size: 18, dur: 29, delay: 4,  sway: "-24px" },
+];
+
 export function AnimatedBackground() {
   return (
     <div className={styles.root} aria-hidden="true">
@@ -24,6 +31,24 @@ export function AnimatedBackground() {
         <span
           key={i}
           className={styles.coin}
+          style={
+            {
+              "--x": c.x,
+              "--size": `${c.size}px`,
+              "--dur": `${c.dur}s`,
+              "--delay": `-${c.delay}s`,
+              "--sway": c.sway,
+            } as CSSProperties
+          }
+        />
+      ))}
+      {CATS.map((c, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={`cat-${i}`}
+          src="/logo.png"
+          alt=""
+          className={styles.cat}
           style={
             {
               "--x": c.x,

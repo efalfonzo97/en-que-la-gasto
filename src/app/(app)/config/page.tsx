@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { getContext } from "@/lib/data";
-import { signOut } from "@/app/login/actions";
+import { getContext, spaceLabel } from "@/lib/data";
 import {
   saveAccount,
   saveCategory,
@@ -16,10 +15,14 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Ajustes</h1>
+      <div>
+        <h1 className="text-2xl font-bold">Ajustes</h1>
+        <p className="text-sm text-muted">De {ctx.isPersonal ? "tus finanzas personales" : spaceLabel(ctx.space)}</p>
+      </div>
 
+      {!ctx.isPersonal && (
       <section className="card space-y-3">
-        <h2 className="font-semibold">Hogar</h2>
+        <h2 className="font-semibold">Grupo</h2>
         <form action={updateHousehold} className="flex gap-2">
           <input className="input" name="name" defaultValue={ctx.household.name} aria-label="Nombre del hogar" />
           <button className="btn-ghost">Guardar</button>
@@ -28,14 +31,15 @@ export default async function SettingsPage() {
           Código para invitar: <b className="font-mono text-base tracking-widest">{ctx.household.invite_code}</b>
           <p className="text-muted">
             {pendingInvite
-              ? "Tu pareja crea su cuenta, elige “Unirme con un código” y pone este código."
-              : "Los dos ya están en el hogar."}
+              ? "Falta que alguien se sume: crea su cuenta y pone este código."
+              : "Quien quiera sumarse crea su cuenta y pone este código."}
           </p>
         </div>
       </section>
+      )}
 
       <section className="card space-y-3">
-        <h2 className="font-semibold">Ingresos de cada uno</h2>
+        <h2 className="font-semibold">{ctx.isPersonal ? "Tu ingreso" : "Ingresos de cada uno"}</h2>
         <p className="text-sm text-muted">Se usa cuando en el mes no hay un ingreso cargado.</p>
         {ctx.members.map((m) => (
           <form key={m.id} action={updateMember} className="flex items-end gap-2">
@@ -126,14 +130,6 @@ export default async function SettingsPage() {
         <Link href="/config/importar" className="btn-ghost w-full">Importar Excel</Link>
       </section>
 
-      <section className="card space-y-2">
-        <h2 className="font-semibold">Cuenta</h2>
-        <Link href="/nueva-clave" className="btn-ghost w-full">Cambiar contraseña</Link>
-      </section>
-
-      <form action={signOut}>
-        <button className="btn-ghost w-full">Cerrar sesión</button>
-      </form>
     </div>
   );
 }

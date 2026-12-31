@@ -127,14 +127,29 @@
   100% { transform: translate(0, -110vh) rotate(360deg); opacity: 0; }
 }
 
+/* ---------- El gato de la app, que sube con las monedas ---------- */
+
+.cat {
+  position: absolute;
+  bottom: -40px;
+  left: var(--x);
+  width: var(--size);
+  height: auto;
+  opacity: 0;
+  animation: rise var(--dur) linear var(--delay) infinite;
+  will-change: transform, opacity;
+}
+
 /* ---------- Accesibilidad: si el sistema pide menos movimiento, queda quieto ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .blob,
-  .coin {
+  .coin,
+  .cat {
     animation: none;
   }
-  .coin {
+  .coin,
+  .cat {
     display: none;
   }
 }

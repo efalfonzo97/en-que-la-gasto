@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getContext } from "@/lib/data";
 import { PERIODS, addDays, formatCompact, formatDay, formatMoney, monthLabel, resolveRange } from "@/lib/format";
-import { getFixedExpenses, getMonthTransactions, getProjects, getRangeTransactions } from "@/lib/queries";
+import { getFixedExpenses, getMembersIn, getMonthTransactions, getProjectsIn } from "@/lib/queries";
+import { loadSpaceData } from "@/lib/space-data";
 import { categoryBreakdown } from "@/lib/summary";
 import { getView, isMine, isMyFixed, withQuery } from "@/lib/view";
 import { sharesLabel } from "@/lib/split";
@@ -30,18 +31,24 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
   const ctx = await getContext();
   // Los fijos se muestran del mes del período elegido.
   const fixedMonth = range.start.slice(0, 7);
-  const [all, fixed, fixedMonthTx, projects] = await Promise.all([
-    getRangeTransactions(ctx, range.start, range.end),
+  const spaceIds = ctx.isPersonal ? ctx.spaces.map((s) => s.id) : [ctx.space.id];
+  const [data, fixed, fixedMonthTx, projects, allMembers] = await Promise.all([
+    loadSpaceData(ctx, range.start, range.end),
     getFixedExpenses(ctx),
     getMonthTransactions(ctx, fixedMonth),
-    getProjects(ctx),
+    getProjectsIn(ctx, spaceIds),
+    ctx.isPersonal ? getMembersIn(ctx, spaceIds) : Promise.resolve(ctx.members),
   ]);
+  const all = data.transactions;
+  const categories = data.categories;
   const fixedInfo = fixedPendingInfo(fixed, fixedMonthTx);
   const showFixed = params.fijos === "1";
-  const visible = view === "yo" ? all.filter((t) => isMine(t, ctx.me.id)) : all;
+  // En un grupo se puede ver todo o solo lo propio; lo personal ya es solo tuyo.
+  const canToggle = !ctx.isPersonal && ctx.members.length > 1;
+  const visible = canToggle && view === "yo" ? all.filter((t) => isMine(t, ctx.me.id)) : all;
 
-  const expenses = categoryBreakdown(visible, ctx.categories, "egreso");
-  const incomes = categoryBreakdown(visible, ctx.categories, "ingreso");
+  const expenses = categoryBreakdown(visible, categories, "egreso");
+  const incomes = categoryBreakdown(visible, categories, "ingreso");
 
   // Ahorros del período, agrupados por proyecto.
   const savedList = visible.filter((t) => t.currency === "ARS" && t.status === "pagado" && t.type === "transferencia");
@@ -69,7 +76,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
   const pendingTx = visible
     .filter((t) => t.currency === "ARS" && t.type === "egreso" && t.status === "pendiente")
     .reduce((sum, t) => sum + t.amount, 0);
-  const visibleFixed = view === "yo" ? fixed.filter((f) => isMyFixed(f, ctx.me.id)) : fixed;
+  const visibleFixed = canToggle && view === "yo" ? fixed.filter((f) => isMyFixed(f, ctx.me.id)) : fixed;
   const pendingFixed = range.period === "mes" ? fixedPendingInfo(visibleFixed, fixedMonthTx).total : 0;
   const pendingTotal = pendingTx + pendingFixed;
   const freeAfterPending = incomes.total - expenses.total - savings.total - pendingTotal;
@@ -96,8 +103,8 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
     pendiente: byTypeAndCategory.filter((t) => t.status === "pendiente").length,
   };
   const transactions = status === "todos" ? byTypeAndCategory : byTypeAndCategory.filter((t) => t.status === status);
-  const category = new Map(ctx.categories.map((c) => [c.id, c]));
-  const member = new Map(ctx.members.map((m) => [m.id, m]));
+  const category = new Map(categories.map((c) => [c.id, c]));
+  const member = new Map(allMembers.map((m) => [m.id, m]));
   const byDate = new Map<string, typeof transactions>();
   for (const t of transactions) byDate.set(t.date, [...(byDate.get(t.date) ?? []), t]);
 
@@ -120,7 +127,14 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Movimientos</h1>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">Movimientos</h1>
+          <p className="text-sm text-muted">{ctx.isPersonal ? "Personal: lo tuyo y tu parte de los grupos" : ctx.space.name}</p>
+        </div>
+        <Link href="/resumen" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">Ver resumen general ›</Link>
+      </div>
+      {typeof params.error === "string" && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">{params.error}</p>}
 
       <section className="card space-y-3">
         <nav className="grid grid-cols-5 gap-1 text-sm" aria-label="Período">
@@ -159,7 +173,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
           </div>
         )}
 
-        <ViewToggle view={view} path="/movimientos" query={base} />
+        {canToggle && <ViewToggle view={view} path="/movimientos" query={base} />}
 
         <div className="grid grid-cols-4 gap-1 text-sm" role="group" aria-label="Tipo">
           {([
@@ -300,8 +314,19 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{t.description || c?.name || "Sin descripción"}</span>
                           <span className="block text-xs text-muted">
-                            {t.paid_by ? member.get(t.paid_by)?.name : "—"} ·{" "}
-                            {t.for_member ? `para ${member.get(t.for_member)?.name}` : `compartido${split ? ` ${split}` : ""}`}
+                            {t.spaceName ? (
+                              <>
+                                {t.spaceName} · {t.paid_by ? member.get(t.paid_by)?.name : "—"}
+                                {t.isShare && ` · tu parte de ${formatMoney(t.fullAmount, t.currency)}`}
+                              </>
+                            ) : ctx.isPersonal ? (
+                              "Personal"
+                            ) : (
+                              <>
+                                {t.paid_by ? member.get(t.paid_by)?.name : "—"} ·{" "}
+                                {t.for_member ? `para ${member.get(t.for_member)?.name}` : `compartido${split ? ` ${split}` : ""}`}
+                              </>
+                            )}
                             {t.status === "pendiente" && " · pendiente"}
                           </span>
                         </span>

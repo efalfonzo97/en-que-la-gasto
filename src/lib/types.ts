@@ -4,13 +4,17 @@ export type Member = {
   user_id: string | null;
   name: string;
   monthly_income: number;
+  role?: "admin" | "miembro";
 };
+
+export type SpaceKind = "personal" | "hogar" | "viaje" | "otro";
 
 export type Household = {
   id: string;
   name: string;
   invite_code: string;
   currency: string;
+  kind: SpaceKind;
 };
 
 export type Category = {
@@ -32,6 +36,7 @@ export type Account = {
 
 export type FixedExpense = {
   id: string;
+  household_id?: string;
   description: string;
   category_id: string | null;
   amount: number;
@@ -47,6 +52,7 @@ export type TxType = "ingreso" | "egreso" | "transferencia";
 
 export type Transaction = {
   id: string;
+  household_id: string;
   date: string;
   type: TxType;
   status: "pagado" | "pendiente";
@@ -67,6 +73,7 @@ export type Transaction = {
 
 export type Project = {
   id: string;
+  household_id?: string;
   title: string;
   description: string;
   target_amount: number;

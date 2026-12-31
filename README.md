@@ -1,12 +1,16 @@
 # En qué la gasto
 
-App para llevar las finanzas del hogar entre dos: cada uno carga sus movimientos desde su cuenta, se ven los gastos fijos del mes, en qué se gasta y cuánto pone cada uno en lo compartido.
+App de finanzas para el día a día: cada persona tiene su perfil con sus finanzas personales y puede sumarse a grupos compartidos (el hogar, un viaje) con un código. Se ve el mes en un bloque (ingresos, egresos, ahorro), la plata total y un resumen de los meses que se elijan.
 
 Stack: Next.js (App Router) en Vercel + Supabase (Auth y Postgres con RLS).
 
 ## Qué hace
 
-- Login con email y contraseña; un hogar compartido con código de invitación.
+- Login con email y contraseña. Cada usuario tiene su espacio personal y puede crear grupos (hogar, viaje u otro) o sumarse con un código. Arriba a la derecha se elige qué ver.
+- Personal: suma lo del espacio personal y, de cada grupo, los ingresos y ahorros propios, los gastos propios y la parte de los compartidos.
+- Plata total: disponible del mes + lo que sobró del mes anterior (solo si se confirmó) + lo ahorrado en proyectos y ahorros.
+- Grupos: quién puso cuánto y "Cuentas claras" acumuladas, con botón Saldar.
+- Resumen general: 3, 6, 12 meses o un rango, con barras por mes, tabla y oportunidades.
 - Cargar ingresos, gastos y ahorros: categoría con emoji, quién pagó, para quién (o compartido, con reparto en %), medio de pago, pendiente o pagado.
 - Inicio: disponible del mes, lo que falta pagar, cuánto puso cada uno en lo compartido y la diferencia, fondo de emergencia, presupuestos y proyectos.
 - Movimientos: por mes u otro período, con gráfico por categoría, % del sueldo gastado, filtros, editar y borrar. Adentro, los fijos del mes como checklist ("Pagado" crea el movimiento).
@@ -26,6 +30,7 @@ Stack: Next.js (App Router) en Vercel + Supabase (Auth y Postgres con RLS).
    - `0002_reparto.sql`
    - `0003_proyectos.sql`
    - `0005_presupuestos_emergencia.sql` (presupuestos y fondo de emergencia)
+   - `0006_espacios_grupos.sql` (espacio personal, grupos, cierre de mes y saldar). Solo agrega tablas, columnas y funciones: no cambia los datos cargados. El hogar que ya existe queda como grupo "Hogar" y quienes ya tienen cuenta lo administran.
 
    Todos se pueden volver a correr sin problema. En un proyecto que ya estaba andando, alcanza con correr los que falten.
 3. En **Authentication > URL Configuration**, poner la URL de Vercel como *Site URL* (por ejemplo `https://en-que-la-gasto.vercel.app`) y agregar `https://en-que-la-gasto.vercel.app/**` en *Redirect URLs*.
