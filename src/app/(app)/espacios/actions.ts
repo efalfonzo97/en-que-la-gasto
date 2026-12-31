@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getContext, getSession, SPACE_COOKIE } from "@/lib/data";
 import { parseAmount } from "@/lib/import";
-import { isMonth } from "@/lib/format";
+import { isMonth, parseCurrency } from "@/lib/format";
 
 export type SpaceFormState = { error?: string; message?: string };
 
@@ -37,6 +37,8 @@ export async function createGroup(_: SpaceFormState, formData: FormData): Promis
     my_name: personal?.myName ?? spaces[0]?.myName ?? "",
   });
   if (error) return { error: error.message };
+  const currency = parseCurrency(str(formData, "currency"));
+  if (currency !== "ARS") await supabase.from("households").update({ currency }).eq("id", String(data));
   await setSpace(String(data));
   revalidatePath("/", "layout");
   redirect("/espacios?creado=1");

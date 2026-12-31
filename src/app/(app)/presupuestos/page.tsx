@@ -17,10 +17,10 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/presupue
     getRangeTransactions(ctx, monthRange(shiftMonth(month, -ESSENTIAL_LOOKBACK_MONTHS)).start, monthRange(month).start),
   ]);
   const categories = ctx.categories.filter((c) => c.kind === "egreso" && !c.archived);
-  const rows = budgetRows(budgets, ctx.categories, monthTx);
+  const rows = budgetRows(budgets, ctx.categories, monthTx, ctx.space.currency);
 
   // Promedio mensual de cada categoría en los últimos meses con gastos, como referencia.
-  const paidPast = past.filter((t) => t.currency === "ARS" && t.status === "pagado" && t.type === "egreso");
+  const paidPast = past.filter((t) => t.currency === ctx.space.currency && t.status === "pagado" && t.type === "egreso");
   const monthsWithData = new Set(paidPast.map((t) => t.date.slice(0, 7))).size;
   const averages = Object.fromEntries(
     categories.map((c) => [
@@ -50,7 +50,7 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/presupue
           {rows.length > 0 && (
             <section className="card space-y-3">
               <h2 className="font-semibold">{monthLabel(month)}</h2>
-              <BudgetList rows={rows} />
+              <BudgetList rows={rows} currency={ctx.space.currency} />
             </section>
           )}
           <section className="card space-y-3">

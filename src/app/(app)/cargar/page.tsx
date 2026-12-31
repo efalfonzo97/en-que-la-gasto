@@ -14,6 +14,7 @@ export default async function NewTransactionPage() {
         categories={ctx.categories}
         accounts={ctx.accounts}
         meId={ctx.me.id}
+        defaultCurrency={ctx.space.currency}
         today={today()}
         fixed={fixed}
       />

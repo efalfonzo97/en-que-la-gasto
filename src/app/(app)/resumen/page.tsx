@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getContext, spaceLabel } from "@/lib/data";
-import { currentMonth, formatMoney, isMonth, monthLabel, monthRange, shiftMonth } from "@/lib/format";
+import { CURRENCY_NAMES, currentMonth, formatMoney, isMonth, monthLabel, monthRange, shiftMonth } from "@/lib/format";
 import { categoryBreakdown, monthSummary } from "@/lib/summary";
 import { loadSpaceData } from "@/lib/space-data";
 import { withQuery } from "@/lib/view";
@@ -22,12 +22,15 @@ export default async function SummaryPage({ searchParams }: PageProps<"/resumen"
   const last = custom ? (params.hasta as string) : currentMonth();
   const first = custom ? (params.desde as string) : shiftMonth(last, -(count - 1));
   const months = monthsBetween(first, last);
+  // Lo personal se suma en pesos; cada grupo, en su moneda.
+  const cur = ctx.isPersonal ? "ARS" : ctx.space.currency;
+  const money = (v: number) => formatMoney(v, cur);
 
   const data = await loadSpaceData(ctx, monthRange(first).start, monthRange(months[months.length - 1]).next);
   const rows = months.map((m) => {
     const { start, next } = monthRange(m);
     const list = data.transactions.filter((t) => t.date >= start && t.date < next);
-    const s = monthSummary(list, [], data.members, data.categories, null);
+    const s = monthSummary(list, [], data.members, data.categories, null, cur);
     return { month: m, income: s.income, spent: s.spent, saved: s.saved, result: s.income - s.spent, list };
   });
   const totals = rows.reduce(
@@ -57,22 +60,22 @@ export default async function SummaryPage({ searchParams }: PageProps<"/resumen"
   if (rows.length >= 2) {
     const lastRow = rows[rows.length - 1];
     const before = rows.slice(0, -1);
-    const lastCats = categoryBreakdown(lastRow.list, data.categories, "egreso").rows;
+    const lastCats = categoryBreakdown(lastRow.list, data.categories, "egreso", cur).rows;
     const avg = new Map<string, { name: string; total: number }>();
     for (const r of before) {
-      for (const c of categoryBreakdown(r.list, data.categories, "egreso").rows) {
+      for (const c of categoryBreakdown(r.list, data.categories, "egreso", cur).rows) {
         const cur = avg.get(c.id) ?? { name: c.name, total: 0 };
         avg.set(c.id, { name: c.name, total: cur.total + c.total / before.length });
       }
     }
     for (const c of lastCats) {
       const base = avg.get(c.id)?.total ?? 0;
-      if (base > 0 && c.total > base * 1.2 && c.total - base > 10000)
-        opportunities.push({ text: `${c.name} subió ${Math.round((c.total / base - 1) * 100)}% contra el promedio (${formatMoney(c.total)} contra ${formatMoney(base)}).`, good: false });
+      if (base > 0 && c.total > base * 1.2 && c.total - base > (cur === "ARS" ? 10000 : 20))
+        opportunities.push({ text: `${c.name} subió ${Math.round((c.total / base - 1) * 100)}% contra el promedio (${money(c.total)} contra ${money(base)}).`, good: false });
     }
     for (const [id, b] of avg) {
       const now = lastCats.find((c) => c.id === id)?.total ?? 0;
-      if (b.total > 10000 && now < b.total * 0.85)
+      if (b.total > (cur === "ARS" ? 10000 : 20) && now < b.total * 0.85)
         opportunities.push({ text: `${b.name} bajó ${Math.round((1 - now / b.total) * 100)}% contra el promedio.`, good: true });
     }
     if (lastRow.income > 0 && lastRow.spent / lastRow.income > 0.9)
@@ -119,15 +122,15 @@ export default async function SummaryPage({ searchParams }: PageProps<"/resumen"
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-emerald-50 p-2.5 dark:bg-emerald-950/40">
             <span className="block text-xs text-muted">Ingresos</span>
-            <span className="block truncate font-bold tabular-nums text-income">{formatMoney(totals.income)}</span>
+            <span className="block truncate font-bold tabular-nums text-income">{money(totals.income)}</span>
           </div>
           <div className="rounded-xl bg-red-50 p-2.5 dark:bg-red-950/40">
             <span className="block text-xs text-muted">Egresos</span>
-            <span className="block truncate font-bold tabular-nums text-danger">{formatMoney(totals.spent)}</span>
+            <span className="block truncate font-bold tabular-nums text-danger">{money(totals.spent)}</span>
           </div>
           <div className="rounded-xl bg-blue-50 p-2.5 dark:bg-blue-950/40">
             <span className="block text-xs text-muted">Ahorro</span>
-            <span className="block truncate font-bold tabular-nums text-blue-700 dark:text-blue-300">{formatMoney(totals.saved)}</span>
+            <span className="block truncate font-bold tabular-nums text-blue-700 dark:text-blue-300">{money(totals.saved)}</span>
           </div>
           <div className="rounded-xl bg-background p-2.5">
             <span className="block text-xs text-muted">Ahorraste</span>
@@ -160,7 +163,7 @@ export default async function SummaryPage({ searchParams }: PageProps<"/resumen"
           <h2 className="text-sm font-semibold">Lo que fueron juntando</h2>
           <span className={`text-sm font-semibold tabular-nums ${acc < 0 ? "text-danger" : "text-income"}`}>
             {acc >= 0 ? "+ " : ""}
-            {formatMoney(acc)}
+            {money(acc)}
           </span>
         </div>
         <svg viewBox={`0 0 ${W} ${H}`} className="h-28 w-full" role="img" aria-label="Ingresos menos egresos acumulados mes a mes">
@@ -188,9 +191,9 @@ export default async function SummaryPage({ searchParams }: PageProps<"/resumen"
                     {short(r.month)} {r.month.slice(2, 4)}
                   </Link>
                 </td>
-                <td className="py-2 text-right text-income">{formatMoney(r.income)}</td>
-                <td className="py-2 text-right">{formatMoney(r.spent)}</td>
-                <td className="py-2 text-right text-blue-700 dark:text-blue-300">{formatMoney(r.saved)}</td>
+                <td className="py-2 text-right text-income">{money(r.income)}</td>
+                <td className="py-2 text-right">{money(r.spent)}</td>
+                <td className="py-2 text-right text-blue-700 dark:text-blue-300">{money(r.saved)}</td>
               </tr>
             ))}
           </tbody>
@@ -214,7 +217,7 @@ export default async function SummaryPage({ searchParams }: PageProps<"/resumen"
           </ul>
         )}
       </section>
-      <p className="text-xs text-muted">Los movimientos en dólares no entran en estos totales.</p>
+      <p className="text-xs text-muted">Los totales van en {CURRENCY_NAMES[cur] ?? cur}; los movimientos en otras monedas no entran.</p>
     </div>
   );
 }

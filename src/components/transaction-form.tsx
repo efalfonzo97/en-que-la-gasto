@@ -15,6 +15,8 @@ type Props = {
   transaction?: Transaction;
   /** Fijos activos, para indicar si el gasto paga alguno. */
   fixed?: FixedExpense[];
+  /** Moneda principal del espacio, la que aparece elegida al cargar. */
+  defaultCurrency?: string;
 };
 
 const TYPES: { value: TxType; label: string }[] = [
@@ -23,7 +25,7 @@ const TYPES: { value: TxType; label: string }[] = [
   { value: "transferencia", label: "Ahorro" },
 ];
 
-export function TransactionForm({ members, categories, accounts, meId, today, transaction: tx, fixed = [] }: Props) {
+export function TransactionForm({ members, categories, accounts, meId, today, transaction: tx, fixed = [], defaultCurrency = "ARS" }: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveTransaction, {});
   const [type, setType] = useState<TxType>(tx?.type ?? "egreso");
   const kind = type === "ingreso" ? "ingreso" : "egreso";
@@ -85,9 +87,10 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
         </div>
         <div className="w-24">
           <label className="label" htmlFor="currency">Moneda</label>
-          <select className="input" id="currency" name="currency" defaultValue={tx?.currency ?? "ARS"}>
+          <select className="input" id="currency" name="currency" defaultValue={tx?.currency ?? defaultCurrency}>
             <option value="ARS">$</option>
             <option value="USD">US$</option>
+            <option value="BRL">R$</option>
           </select>
         </div>
       </div>

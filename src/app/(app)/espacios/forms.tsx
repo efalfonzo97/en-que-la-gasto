@@ -28,6 +28,14 @@ export function CreateGroupForm() {
           </label>
         ))}
       </fieldset>
+      <div>
+        <label className="label" htmlFor="group-currency">Moneda principal</label>
+        <select className="input" id="group-currency" name="currency" defaultValue="ARS">
+          <option value="ARS">Pesos</option>
+          <option value="BRL">Reales</option>
+          <option value="USD">Dólares</option>
+        </select>
+      </div>
       {state.error && <p className="text-sm text-danger">{state.error}</p>}
       <button className="btn w-full" disabled={pending}>Crear grupo</button>
     </form>

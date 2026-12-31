@@ -46,7 +46,7 @@ export function FixedList({ ctx, month, fixed, transactions }: Props) {
                 <form action={unpayFixed} className="flex items-center justify-between text-sm text-muted">
                   <input type="hidden" name="transaction_id" value={payment.id} />
                   <span>
-                    {formatMoney(payment.amount)} el {formatDay(payment.date)}
+                    {formatMoney(payment.amount, payment.currency)} el {formatDay(payment.date)}
                     {payment.paid_by && ` por ${member.get(payment.paid_by)?.name}`}
                   </span>
                   <button className="underline">Deshacer</button>

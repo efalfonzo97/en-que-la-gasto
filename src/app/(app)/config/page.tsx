@@ -23,10 +23,22 @@ export default async function SettingsPage() {
       {!ctx.isPersonal && (
       <section className="card space-y-3">
         <h2 className="font-semibold">Grupo</h2>
-        <form action={updateHousehold} className="flex gap-2">
-          <input className="input" name="name" defaultValue={ctx.household.name} aria-label="Nombre del hogar" />
+        <form action={updateHousehold} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <label className="label" htmlFor="group-name">Nombre</label>
+            <input className="input" id="group-name" name="name" defaultValue={ctx.household.name} />
+          </div>
+          <div className="w-32">
+            <label className="label" htmlFor="group-currency">Moneda</label>
+            <select className="input" id="group-currency" name="currency" defaultValue={ctx.space.currency}>
+              <option value="ARS">Pesos</option>
+              <option value="BRL">Reales</option>
+              <option value="USD">Dólares</option>
+            </select>
+          </div>
           <button className="btn-ghost">Guardar</button>
         </form>
+        <p className="text-xs text-muted">Los totales del grupo se hacen en esta moneda. Al cargar un gasto se puede elegir otra.</p>
         <div className="rounded-xl bg-accent-soft p-3 text-sm">
           Código para invitar: <b className="font-mono text-base tracking-widest">{ctx.household.invite_code}</b>
           <p className="text-muted">
@@ -119,6 +131,7 @@ export default async function SettingsPage() {
           <select name="currency" className="input w-24" aria-label="Moneda">
             <option value="ARS">ARS</option>
             <option value="USD">USD</option>
+            <option value="BRL">BRL</option>
           </select>
           <button className="btn px-3" aria-label="Agregar">+</button>
         </form>

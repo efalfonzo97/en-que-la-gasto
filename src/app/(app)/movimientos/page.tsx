@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getContext } from "@/lib/data";
-import { PERIODS, addDays, formatCompact, formatDay, formatMoney, monthLabel, resolveRange } from "@/lib/format";
+import { CURRENCY_NAMES, PERIODS, addDays, formatCompact, formatDay, formatMoney, monthLabel, resolveRange } from "@/lib/format";
 import { getFixedExpenses, getMembersIn, getMonthTransactions, getProjectsIn } from "@/lib/queries";
 import { loadSpaceData } from "@/lib/space-data";
 import { categoryBreakdown } from "@/lib/summary";
@@ -40,6 +40,10 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
     ctx.isPersonal ? getMembersIn(ctx, spaceIds) : Promise.resolve(ctx.members),
   ]);
   const all = data.transactions;
+  // Lo personal se suma en pesos; cada grupo, en su moneda.
+  const cur = ctx.isPersonal ? "ARS" : ctx.space.currency;
+  const money = (v: number) => formatMoney(v, cur);
+  const formatCompactCur = (v: number) => formatCompact(v, cur);
   const categories = data.categories;
   const fixedInfo = fixedPendingInfo(fixed, fixedMonthTx);
   const showFixed = params.fijos === "1";
@@ -47,11 +51,11 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
   const canToggle = !ctx.isPersonal && ctx.members.length > 1;
   const visible = canToggle && view === "yo" ? all.filter((t) => isMine(t, ctx.me.id)) : all;
 
-  const expenses = categoryBreakdown(visible, categories, "egreso");
-  const incomes = categoryBreakdown(visible, categories, "ingreso");
+  const expenses = categoryBreakdown(visible, categories, "egreso", cur);
+  const incomes = categoryBreakdown(visible, categories, "ingreso", cur);
 
   // Ahorros del período, agrupados por proyecto.
-  const savedList = visible.filter((t) => t.currency === "ARS" && t.status === "pagado" && t.type === "transferencia");
+  const savedList = visible.filter((t) => t.currency === cur && t.status === "pagado" && t.type === "transferencia");
   const savingsRows = [
     ...projects.map((p) => ({
       id: p.id,
@@ -74,7 +78,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
 
   // Pendiente del período: gastos pendientes y, en vista por mes, los fijos sin pagar.
   const pendingTx = visible
-    .filter((t) => t.currency === "ARS" && t.type === "egreso" && t.status === "pendiente")
+    .filter((t) => t.currency === cur && t.type === "egreso" && t.status === "pendiente")
     .reduce((sum, t) => sum + t.amount, 0);
   const visibleFixed = canToggle && view === "yo" ? fixed.filter((f) => isMyFixed(f, ctx.me.id)) : fixed;
   const pendingFixed = range.period === "mes" ? fixedPendingInfo(visibleFixed, fixedMonthTx).total : 0;
@@ -189,7 +193,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
               className={`min-w-0 rounded-lg border px-1 py-1.5 text-center ${tab === value ? "border-accent bg-accent-soft font-semibold" : "border-border text-muted"}`}
             >
               <span className="block">{label}</span>
-              {total !== null && <span className="block truncate text-[11px] tabular-nums">{formatCompact(total)}</span>}
+              {total !== null && <span className="block truncate text-[11px] tabular-nums">{formatCompactCur(total)}</span>}
             </Link>
           ))}
         </div>
@@ -204,12 +208,12 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
             ].map((row) => (
               <div key={row.label} className="flex justify-between py-1.5">
                 <dt className="text-muted">{row.label}</dt>
-                <dd className={`tabular-nums ${row.className ?? ""}`}>{formatMoney(row.value)}</dd>
+                <dd className={`tabular-nums ${row.className ?? ""}`}>{money(row.value)}</dd>
               </div>
             ))}
             <div className="flex justify-between py-2">
               <dt className="font-semibold">{pendingTotal > 0 ? "Libre tras pendientes" : "Queda libre"}</dt>
-              <dd className={`font-semibold tabular-nums ${freeAfterPending < 0 ? "text-danger" : ""}`}>{formatMoney(freeAfterPending)}</dd>
+              <dd className={`font-semibold tabular-nums ${freeAfterPending < 0 ? "text-danger" : ""}`}>{money(freeAfterPending)}</dd>
             </div>
           </dl>
         ) : (
@@ -223,14 +227,14 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
                     pct={spentPct}
                     color={spentPct !== null && spentPct > 100 ? "var(--danger)" : "#f2444f"}
                     label="Del sueldo gastado"
-                    detail={incomes.total > 0 ? `de ${formatMoney(incomes.total)}` : "Sin ingresos cargados"}
+                    detail={incomes.total > 0 ? `de ${money(incomes.total)}` : "Sin ingresos cargados"}
                   />
                   <Gauge
                     size="xs"
                     pct={savingPct}
                     color="#2ea89a"
                     label="Oportunidad de ahorro"
-                    detail={incomes.total > 0 ? (leftover > 0 ? `sobran ${formatMoney(leftover)}` : "no sobró nada") : undefined}
+                    detail={incomes.total > 0 ? (leftover > 0 ? `sobran ${money(leftover)}` : "no sobró nada") : undefined}
                   />
                 </div>
               </div>
@@ -252,7 +256,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
                         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} aria-hidden />
                         <span className="min-w-0 flex-1 truncate">{r.emoji} {r.name}</span>
                         <span className="w-12 text-right text-muted tabular-nums">{Math.round((r.total / chart.total) * 100)}%</span>
-                        <span className="w-28 text-right font-medium tabular-nums">{formatMoney(r.total)}</span>
+                        <span className="w-28 text-right font-medium tabular-nums">{money(r.total)}</span>
                       </Link>
                     </li>
                   );
@@ -261,7 +265,9 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
             )}
           </>
         )}
-        {visible.some((t) => t.currency === "USD") && <p className="text-xs text-muted">Los movimientos en dólares no entran en el gráfico ni en los totales.</p>}
+        {visible.some((t) => t.currency !== cur) && (
+          <p className="text-xs text-muted">Los totales van en {CURRENCY_NAMES[cur] ?? cur}; los movimientos en otras monedas no entran en el gráfico ni en los totales.</p>
+        )}
       </section>
 
       {filteredCategory && (
@@ -356,7 +362,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
                 ? "Sin fijos"
                 : fixedInfo.pending === 0
                   ? "Todo pagado 🎉"
-                  : `Faltan ${fixedInfo.pending} · ${formatMoney(fixedInfo.total)}`}
+                  : `Faltan ${fixedInfo.pending} · ${money(fixedInfo.total)}`}
             </span>
             <span className="text-accent group-open:hidden">Mostrar</span>
             <span className="hidden text-accent group-open:inline">Ocultar</span>

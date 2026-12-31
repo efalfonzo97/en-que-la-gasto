@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getContext } from "@/lib/data";
 import { parseAmount } from "@/lib/import";
-import { today } from "@/lib/format";
+import { parseCurrency, today } from "@/lib/format";
 import { parseShares } from "@/lib/split";
 import type { Member, Shares } from "@/lib/types";
 
@@ -51,7 +51,7 @@ export async function saveTransaction(_: FormState, formData: FormData): Promise
     amount,
     date: str(formData, "date") || today(),
     status: formData.get("pending") === "on" ? "pendiente" : "pagado",
-    currency: str(formData, "currency") === "USD" ? "USD" : "ARS",
+    currency: parseCurrency(str(formData, "currency")),
     category_id: orNull(str(formData, "category_id")),
     description: str(formData, "description"),
     paid_by: orNull(str(formData, "paid_by")),
@@ -89,7 +89,8 @@ export async function deleteTransaction(formData: FormData) {
 
 /** Marca un fijo como pagado este mes: crea el movimiento. */
 export async function payFixed(formData: FormData) {
-  const { supabase, me } = await getContext();
+  const { supabase, me, space } = await getContext();
+  const spaceCurrency = parseCurrency(space.currency);
   const fixedId = str(formData, "fixed_id");
   const { data: fixed } = await supabase.from("fixed_expenses").select("*").eq("id", fixedId).single();
   if (!fixed) return;
@@ -108,6 +109,7 @@ export async function payFixed(formData: FormData) {
     shares: fixed.for_member ? null : (fixed.shares ?? null),
     account_id: fixed.account_id,
     fixed_expense_id: fixed.id,
+    currency: spaceCurrency,
   });
   if (error) redirect(`/movimientos?fijos=1&error=${encodeURIComponent("No se pudo marcar como pagado: " + error.message)}#fijos`);
   refresh();
@@ -164,7 +166,11 @@ export async function deactivateFixed(formData: FormData) {
 export async function updateHousehold(formData: FormData) {
   const { supabase, me } = await getContext();
   const name = str(formData, "name");
-  if (name) await supabase.from("households").update({ name }).eq("id", me.household_id);
+  const currency = str(formData, "currency");
+  await supabase
+    .from("households")
+    .update({ ...(name ? { name } : {}), ...(currency ? { currency: parseCurrency(currency) } : {}) })
+    .eq("id", me.household_id);
   refresh();
 }
 
@@ -211,7 +217,7 @@ export async function saveAccount(formData: FormData) {
   await supabase.from("accounts").insert({
     household_id: me.household_id,
     name,
-    currency: str(formData, "currency") === "USD" ? "USD" : "ARS",
+    currency: parseCurrency(str(formData, "currency")),
   });
   refresh();
 }

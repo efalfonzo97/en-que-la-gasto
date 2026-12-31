@@ -7,13 +7,13 @@ import { resolveShares } from "@/lib/split";
  * le tocaba, más lo que saldó. Positivo = le deben; negativo = debe.
  * Cuenta los gastos compartidos y también lo que alguien pagó por otro.
  */
-export function groupBalances(expenses: Transaction[], settlements: Settlement[], members: Member[]) {
+export function groupBalances(expenses: Transaction[], settlements: Settlement[], members: Member[], currency: string = "ARS") {
   const balance = new Map(members.map((m) => [m.id, 0]));
   const add = (id: string, value: number) => {
     if (balance.has(id)) balance.set(id, (balance.get(id) ?? 0) + value);
   };
   for (const t of expenses) {
-    if (t.type !== "egreso" || t.status !== "pagado" || t.currency !== "ARS" || !t.paid_by) continue;
+    if (t.type !== "egreso" || t.status !== "pagado" || t.currency !== currency || !t.paid_by) continue;
     add(t.paid_by, t.amount);
     const shares = resolveShares(t, members);
     for (const m of members) add(m.id, -(t.amount * (shares[m.id] ?? 0)) / 100);

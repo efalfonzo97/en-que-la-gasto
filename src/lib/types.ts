@@ -27,10 +27,12 @@ export type Category = {
   sort: number;
 };
 
+export type Currency = "ARS" | "USD" | "BRL";
+
 export type Account = {
   id: string;
   name: string;
-  currency: "ARS" | "USD";
+  currency: Currency;
   archived: boolean;
 };
 
@@ -61,7 +63,7 @@ export type Transaction = {
   category_id: string | null;
   description: string;
   amount: number;
-  currency: "ARS" | "USD";
+  currency: Currency;
   account_id: string | null;
   fixed_expense_id: string | null;
   note: string | null;
