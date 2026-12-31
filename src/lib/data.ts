@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Account, Category, Household, Member, SpaceKind } from "@/lib/types";
+import { parseRates } from "@/lib/currency";
 
 /** Cookie con el espacio elegido (id del hogar o grupo). */
 export const SPACE_COOKIE = "espacio";
@@ -68,11 +69,14 @@ export const getContext = cache(async () => {
   const chosen = (await cookies()).get(SPACE_COOKIE)?.value;
   const space = spaces.find((s) => s.id === chosen) ?? personal ?? spaces[0];
 
-  const [members, categories, accounts] = await Promise.all([
+  const [members, categories, accounts, ratesRow] = await Promise.all([
     supabase.from("members").select("*").eq("household_id", space.id).order("created_at"),
     supabase.from("categories").select("id, name, emoji, kind, essential, archived, sort").eq("household_id", space.id).order("sort").order("name"),
     supabase.from("accounts").select("id, name, currency, archived").eq("household_id", space.id).order("name"),
+    // Sin la migración 0007 falla y quedan sin cotizaciones.
+    supabase.from("households").select("rates").eq("id", space.id).maybeSingle(),
   ]);
+  const rates = ratesRow.error ? {} : parseRates(ratesRow.data?.rates);
   const memberList = ((members.data ?? []) as Member[]).map((m) => ({ ...m, monthly_income: Number(m.monthly_income) || 0 }));
   const me = memberList.find((m) => m.id === space.meId) ?? {
     id: space.meId,
@@ -86,6 +90,8 @@ export const getContext = cache(async () => {
     ...session,
     space,
     isPersonal: space.kind === "personal",
+    /** Cotizaciones del espacio para pasar otras monedas a la principal. */
+    rates,
     me,
     household: space as Household,
     members: memberList,

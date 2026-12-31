@@ -2,7 +2,7 @@ import { formatMoney } from "@/lib/format";
 import { BUDGET_COLORS, type BudgetRow } from "@/lib/budgets";
 
 /** Barras de lo gastado contra el tope de cada categoría. */
-export function BudgetList({ rows }: { rows: BudgetRow[] }) {
+export function BudgetList({ rows, currency = "ARS" }: { rows: BudgetRow[]; currency?: string }) {
   return (
     <ul className="space-y-3 text-sm">
       {rows.map((r) => (
@@ -26,8 +26,8 @@ export function BudgetList({ rows }: { rows: BudgetRow[] }) {
             <div className="h-full rounded-full" style={{ width: `${Math.min(r.pct, 100)}%`, background: BUDGET_COLORS[r.level] }} />
           </div>
           <p className="tabular-nums text-xs text-muted">
-            {formatMoney(r.spent)} de {formatMoney(r.budget)}
-            {r.spent < r.budget ? ` · quedan ${formatMoney(r.budget - r.spent)}` : ` · ${formatMoney(r.spent - r.budget)} de más`}
+            {formatMoney(r.spent, currency)} de {formatMoney(r.budget, currency)}
+            {r.spent < r.budget ? ` · quedan ${formatMoney(r.budget - r.spent, currency)}` : ` · ${formatMoney(r.spent - r.budget, currency)} de más`}
           </p>
         </li>
       ))}

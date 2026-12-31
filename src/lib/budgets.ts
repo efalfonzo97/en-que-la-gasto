@@ -25,14 +25,19 @@ export function budgetLevel(pct: number): BudgetLevel {
  * pagados en pesos de todo el hogar, sin importar la vista elegida, porque
  * el presupuesto es del hogar. Ordena primero las que están más cerca del tope.
  */
-export function budgetRows(budgets: Budget[], categories: Category[], monthTransactions: Transaction[]): BudgetRow[] {
+export function budgetRows(
+  budgets: Budget[],
+  categories: Category[],
+  monthTransactions: Transaction[],
+  currency: string = "ARS",
+): BudgetRow[] {
   const byId = new Map(categories.map((c) => [c.id, c]));
   return budgets
     .map((b) => {
       const category = byId.get(b.category_id);
       if (!category || category.archived || category.kind !== "egreso") return null;
       const spent = monthTransactions
-        .filter((t) => t.currency === "ARS" && t.status === "pagado" && t.type === "egreso" && t.category_id === b.category_id)
+        .filter((t) => t.currency === currency && t.status === "pagado" && t.type === "egreso" && t.category_id === b.category_id)
         .reduce((s, t) => s + t.amount, 0);
       const pct = b.amount > 0 ? (spent / b.amount) * 100 : 0;
       return { category, budget: b.amount, spent, pct, level: budgetLevel(pct) };

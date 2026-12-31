@@ -9,9 +9,22 @@ const usd = new Intl.NumberFormat("es-AR", {
   maximumFractionDigits: 2,
 });
 
-export function formatMoney(value: number, currency: "ARS" | "USD" = "ARS") {
-  return (currency === "USD" ? usd : money).format(value);
+const brl = new Intl.NumberFormat("es-AR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 2,
+});
+
+export function formatMoney(value: number, currency: string = "ARS") {
+  return (currency === "USD" ? usd : currency === "BRL" ? brl : money).format(value);
 }
+
+/** Lee la moneda de un formulario: pesos salvo que diga dólares o reales. */
+export function parseCurrency(value: unknown): "ARS" | "USD" | "BRL" {
+  return value === "USD" || value === "BRL" ? value : "ARS";
+}
+
+export const CURRENCY_NAMES: Record<string, string> = { ARS: "pesos", USD: "dólares", BRL: "reales" };
 
 export function formatDay(date: string) {
   const [y, m, d] = date.split("-").map(Number);
@@ -146,6 +159,6 @@ function capitalize(s: string) {
 const compact = new Intl.NumberFormat("es-AR", { notation: "compact", maximumFractionDigits: 2 });
 
 /** Importe corto para el centro del gráfico, por ejemplo "1,42 M $". */
-export function formatCompact(value: number) {
-  return `${compact.format(value)} $`;
+export function formatCompact(value: number, currency: string = "ARS") {
+  return `${compact.format(value)} ${currency === "USD" ? "US$" : currency === "BRL" ? "R$" : "$"}`;
 }

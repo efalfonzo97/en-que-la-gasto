@@ -64,3 +64,11 @@ body {
     @apply rounded-full border border-border px-3 py-1.5 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:font-semibold;
   }
 }
+
+/* Importes ocultos con el ojo del inicio */
+section[data-oculto="1"] .tabular-nums,
+section[data-oculto="1"] .importe,
+section[data-oculto="1"] svg text {
+  filter: blur(7px);
+  user-select: none;
+}

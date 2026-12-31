@@ -90,6 +90,7 @@ export default async function EditTransactionPage({ params }: PageProps<"/movimi
         categories={ctx.categories}
         accounts={ctx.accounts}
         meId={ctx.me.id}
+        defaultCurrency={ctx.space.currency}
         today={today()}
         transaction={tx}
         fixed={fixed}

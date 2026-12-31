@@ -16,8 +16,10 @@ export function monthSummary(
   members: Member[],
   categories: Category[],
   memberId: string | null = null,
+  /** Moneda de los totales: los movimientos en otras monedas no entran. */
+  currency: string = "ARS",
 ) {
-  const allArs = transactions.filter((t) => t.currency === "ARS");
+  const allArs = transactions.filter((t) => t.currency === currency);
   const ars = memberId ? allArs.filter((t) => isMine(t, memberId)) : allArs;
   const paid = ars.filter((t) => t.status === "pagado");
 
@@ -76,13 +78,19 @@ export function monthSummary(
     uncategorized,
     essential,
     upcoming,
-    hasUsd: transactions.some((t) => t.currency === "USD"),
+    /** Hay movimientos en otras monedas que no entran en los totales. */
+    hasUsd: transactions.some((t) => t.currency !== currency),
   };
 }
 
 /** Totales por categoría de un tipo (para el gráfico de torta). */
-export function categoryBreakdown(transactions: Transaction[], categories: Category[], kind: "egreso" | "ingreso") {
-  const list = transactions.filter((t) => t.currency === "ARS" && t.status === "pagado" && t.type === kind);
+export function categoryBreakdown(
+  transactions: Transaction[],
+  categories: Category[],
+  kind: "egreso" | "ingreso",
+  currency: string = "ARS",
+) {
+  const list = transactions.filter((t) => t.currency === currency && t.status === "pagado" && t.type === kind);
   const total = sum(list);
   const rows = categories
     .filter((c) => c.kind === kind)
