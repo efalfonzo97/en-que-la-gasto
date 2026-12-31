@@ -181,6 +181,24 @@ export async function updateMember(formData: FormData) {
     .from("members")
     .update({ ...(name ? { name } : {}), monthly_income: parseAmount(str(formData, "monthly_income")) ?? 0 })
     .eq("id", str(formData, "id"));
+  if (formData.has("subgroup")) {
+    // Columna de la migración 0008: si todavía no se corrió, no rompe lo demás.
+    await supabase.from("members").update({ subgroup: str(formData, "subgroup") || null }).eq("id", str(formData, "id"));
+  }
+  refresh();
+}
+
+/** Suma al grupo a alguien que todavía no tiene cuenta (por ejemplo, para un viaje). */
+export async function addPerson(formData: FormData) {
+  const { supabase, space } = await getContext();
+  const name = str(formData, "name");
+  if (!name) return;
+  const { error } = await supabase.rpc("add_person", {
+    hid: space.id,
+    person_name: name,
+    person_subgroup: str(formData, "subgroup") || null,
+  });
+  if (error) redirect(`/config?error=${encodeURIComponent("No se pudo sumar: " + error.message)}`);
   refresh();
 }
 

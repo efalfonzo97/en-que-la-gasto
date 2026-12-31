@@ -5,6 +5,8 @@ import { saveTransaction, type FormState } from "@/app/(app)/actions";
 import type { Account, Category, FixedExpense, Member, Transaction, TxType } from "@/lib/types";
 import { parseAmount } from "@/lib/import";
 import { SplitField } from "@/components/split-field";
+import { SubgroupSplitField } from "@/components/subgroup-split-field";
+import { hasSubgroups } from "@/lib/subgroups";
 
 type Props = {
   members: Member[];
@@ -35,6 +37,7 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
   const activeAccounts = accounts.filter((a) => !a.archived || a.id === tx?.account_id);
   const initialFor = (t: TxType) => (tx && tx.type === t ? (tx.for_member ?? "compartido") : t === "ingreso" ? meId : "compartido");
   const [forMember, setForMember] = useState(() => initialFor(tx?.type ?? "egreso"));
+  const [currency, setCurrency] = useState(tx?.currency ?? defaultCurrency);
   const [amountText, setAmountText] = useState(tx ? String(tx.amount).replace(".", ",") : "");
   const showSplit = type === "egreso" && forMember === "compartido";
   // Por defecto lo pagó quien carga: solo se elige si es propio o compartido (del hogar).
@@ -87,7 +90,7 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
         </div>
         <div className="w-24">
           <label className="label" htmlFor="currency">Moneda</label>
-          <select className="input" id="currency" name="currency" defaultValue={tx?.currency ?? defaultCurrency}>
+          <select className="input" id="currency" name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             <option value="ARS">$</option>
             <option value="USD">US$</option>
             <option value="BRL">R$</option>
@@ -210,7 +213,11 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
       </div>
 
       {showSplit && (
-        <SplitField members={members} defaultShares={tx?.shares ?? null} amount={parseAmount(amountText)} />
+        hasSubgroups(members) ? (
+          <SubgroupSplitField members={members} defaultShares={tx?.shares ?? null} amount={parseAmount(amountText)} currency={currency} />
+        ) : (
+          <SplitField members={members} defaultShares={tx?.shares ?? null} amount={parseAmount(amountText)} />
+        )
       )}
 
       <label className="flex items-center gap-2 text-sm">

@@ -22,6 +22,8 @@ import { loadSpaceData, lensFor, mainCurrency } from "@/lib/space-data";
 import { toMainCurrency } from "@/lib/currency";
 import { sharesBySpace } from "@/lib/personal";
 import { groupBalances, simplifyDebts } from "@/lib/balances";
+import { EyeButton } from "@/components/eye-button";
+import { hasSubgroups, unitBalances, unitRepresentative, unitsOf } from "@/lib/subgroups";
 import { carryOver } from "@/lib/closing";
 import { getMembersIn, getCategoriesIn } from "@/lib/queries";
 import { MonthPicker } from "@/components/month-picker";
@@ -120,7 +122,14 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       pct: s.sharedTotal ? (p.contributed / s.sharedTotal) * 100 : 0,
       color: MEMBER_COLORS[i % MEMBER_COLORS.length],
     }));
-  const debts = shared ? simplifyDebts(groupBalances(toMainCurrency(groupExpenses, cur, ctx.rates), settlementData.settlements, ctx.members, cur)) : [];
+  const balances = shared ? groupBalances(toMainCurrency(groupExpenses, cur, ctx.rates), settlementData.settlements, ctx.members, cur) : new Map<string, number>();
+  // Con subgrupos (Lai, Naty…) la división se hace entre subgrupos, con la menor cantidad de pagos.
+  const units = shared && hasSubgroups(ctx.members) ? unitsOf(ctx.members) : [];
+  const unitDebts = units.length > 0 ? simplifyDebts(unitBalances(balances, units)) : [];
+  const unitByKey = new Map(units.map((u) => [u.key, u]));
+  const myUnit = units.find((u) => u.members.some((m) => m.id === ctx.me.id));
+  const unitName = (key: string) => (key === myUnit?.key ? `Tu grupo (${unitByKey.get(key)?.label})` : (unitByKey.get(key)?.label ?? ""));
+  const debts = units.length > 0 ? [] : shared ? simplifyDebts(balances) : [];
   const memberName = (id: string) => (id === ctx.me.id ? "vos" : (ctx.members.find((m) => m.id === id)?.name ?? "alguien"));
   const prevLabel = monthLabel(carry.prevMonth).split(" ")[0].toLowerCase();
 
@@ -146,7 +155,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       <MonthPicker month={month} basePath="/" />
 
       <section className="card space-y-3">
-        <h2 className="text-sm font-semibold">{personal ? "Tu mes en un bloque" : "El grupo en un bloque"}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">{personal ? "Tu mes en un bloque" : "El grupo en un bloque"}</h2>
+          <EyeButton id="bloque" />
+        </div>
         <div className="grid grid-cols-3 gap-2">
           <Link href={detail({ t: "ingresos", lista: "1" })} className="rounded-xl bg-emerald-50 p-2.5 dark:bg-emerald-950/40">
             <span className="block text-xs text-muted">Ingresos</span>
@@ -162,7 +174,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           </Link>
         </div>
         {groupShares.length > 0 && (
-          <p className="text-xs text-muted">
+          <p className="importe text-xs text-muted">
             Incluye tu parte de lo compartido: {groupShares.map((g) => `${g.name} ${money(g.total)}`).join(" y ")}.
           </p>
         )}
@@ -192,9 +204,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             <p className="text-sm text-muted">{personal ? "Tu plata total" : "Plata total del grupo"}</p>
             <p className={`text-3xl font-bold tabular-nums ${total < 0 ? "text-danger" : ""}`}>{money(total)}</p>
           </div>
-          <Link href={withQuery("/movimientos", { mes: month })} className="btn-ghost shrink-0 px-3 py-1.5 text-sm">
-            Movimientos ›
-          </Link>
+          <div className="flex shrink-0 items-center gap-1">
+            <EyeButton id="plata" />
+            <Link href={withQuery("/movimientos", { mes: month })} className="btn-ghost px-3 py-1.5 text-sm">
+              Movimientos ›
+            </Link>
+          </div>
         </div>
         <ul className="divide-y divide-border text-sm">
           <li className="flex justify-between gap-2 py-2">
@@ -215,7 +230,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           </li>
         </ul>
         {s.pending > 0 && (
-          <p className="text-xs text-muted">
+          <p className="importe text-xs text-muted">
             Después de pagar los pendientes del mes te quedan {money(s.afterPending)} libres.
           </p>
         )}
@@ -223,7 +238,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       </section>
 
       <section className="card space-y-3">
-        <h2 className="text-sm font-semibold">A dónde fue {personal ? "tu" : "el"} ingreso</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">A dónde fue {personal ? "tu" : "el"} ingreso</h2>
+          <EyeButton id="flujo" />
+        </div>
         <div className="flex flex-col items-center gap-4 sm:grid sm:grid-cols-[auto_minmax(0,1fr)]">
           <Donut
             size="lg"
@@ -250,7 +268,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
 
       {shared && (
         <section className="card space-y-3">
-          <h2 className="font-semibold">Quién puso cuánto</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Quién puso cuánto</h2>
+            <EyeButton id="quien" />
+          </div>
           {s.sharedTotal === 0 ? (
             <p className="text-sm text-muted">Todavía no hay gastos compartidos este mes.</p>
           ) : (
@@ -273,34 +294,70 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
 
       {shared && settlementData.ready && (
         <section id="cuentas" className="card space-y-3">
-          <h2 className="font-semibold">Cuentas claras</h2>
-          {debts.length === 0 ? (
-            <p className="text-sm text-muted">Están a mano.</p>
-          ) : (
-            <>
-              <p className="text-sm text-muted">Para quedar a mano:</p>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">División</h2>
+            <EyeButton id="division" />
+          </div>
+          {units.length > 0 ? (
+            unitDebts.length === 0 ? (
+              <p className="text-sm text-muted">Están a mano.</p>
+            ) : (
               <ul className="divide-y divide-border text-sm">
-                {debts.map((d) => (
+                {unitDebts.map((d) => (
                   <li key={`${d.from}-${d.to}`} className="flex items-center gap-2 py-2">
                     <span className="min-w-0 flex-1">
-                      {d.from === ctx.me.id ? (
-                        <>Le debés <b className="tabular-nums">{money(d.amount)}</b> a {memberName(d.to)}</>
-                      ) : d.to === ctx.me.id ? (
-                        <>{memberName(d.from)} te debe <b className="tabular-nums">{money(d.amount)}</b></>
-                      ) : (
-                        <>{memberName(d.from)} le debe <b className="tabular-nums">{money(d.amount)}</b> a {memberName(d.to)}</>
-                      )}
+                      {unitName(d.from)} le paga <b className="tabular-nums">{money(d.amount)}</b> a {unitName(d.to)}
                     </span>
                     <form action={settleUp}>
-                      <input type="hidden" name="from" value={d.from} />
-                      <input type="hidden" name="to" value={d.to} />
+                      <input type="hidden" name="from" value={unitRepresentative(unitByKey.get(d.from)!, ctx.me.id).id} />
+                      <input type="hidden" name="to" value={unitRepresentative(unitByKey.get(d.to)!, ctx.me.id).id} />
                       <input type="hidden" name="amount" value={String(d.amount)} />
                       <button className="btn-ghost px-3 py-1.5 text-sm">Saldar</button>
                     </form>
                   </li>
                 ))}
               </ul>
-            </>
+            )
+          ) : debts.length === 0 ? (
+            <p className="text-sm text-muted">Están a mano.</p>
+          ) : ctx.members.length === 2 ? (
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 flex-1">
+                {debts[0].to === ctx.me.id ? (
+                  <><span className="text-sm text-muted">A favor</span> <b className="text-lg tabular-nums text-income">{money(debts[0].amount)}</b></>
+                ) : (
+                  <><span className="text-sm text-muted">En negativo</span> <b className="text-lg tabular-nums text-danger">-{money(debts[0].amount)}</b></>
+                )}
+              </p>
+              <form action={settleUp}>
+                <input type="hidden" name="from" value={debts[0].from} />
+                <input type="hidden" name="to" value={debts[0].to} />
+                <input type="hidden" name="amount" value={String(debts[0].amount)} />
+                <button className="btn-ghost px-3 py-1.5 text-sm">Saldar</button>
+              </form>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border text-sm">
+              {debts.map((d) => (
+                <li key={`${d.from}-${d.to}`} className="flex items-center gap-2 py-2">
+                  <span className="min-w-0 flex-1">
+                    {d.from === ctx.me.id ? (
+                      <>Le debés <b className="tabular-nums">{money(d.amount)}</b> a {memberName(d.to)}</>
+                    ) : d.to === ctx.me.id ? (
+                      <>{memberName(d.from)} te debe <b className="tabular-nums">{money(d.amount)}</b></>
+                    ) : (
+                      <>{memberName(d.from)} le debe <b className="tabular-nums">{money(d.amount)}</b> a {memberName(d.to)}</>
+                    )}
+                  </span>
+                  <form action={settleUp}>
+                    <input type="hidden" name="from" value={d.from} />
+                    <input type="hidden" name="to" value={d.to} />
+                    <input type="hidden" name="amount" value={String(d.amount)} />
+                    <button className="btn-ghost px-3 py-1.5 text-sm">Saldar</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
           )}
           <p className="text-xs text-muted">Se acumula mes a mes hasta que alguien toca Saldar.</p>
         </section>
@@ -310,9 +367,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         <section className="card space-y-3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-semibold">Fondo de emergencia</h2>
-            <Link href="/emergencia" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">
-              {emergency.project ? "Ver ›" : "Armar ›"}
-            </Link>
+            <div className="flex shrink-0 items-center gap-1">
+              <EyeButton id="emergencia" />
+              <Link href="/emergencia" className="btn-ghost px-3 py-1.5 text-sm">
+                {emergency.project ? "Ver ›" : "Armar ›"}
+              </Link>
+            </div>
           </div>
           {emergency.project && emergency.progress ? (
             <Link href="/emergencia" className="block">
@@ -329,8 +389,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             </Link>
           ) : (
             <p className="text-sm text-muted">
-              Gastan unos {money(emergency.estimate.monthly)} por mes en lo esencial. Cubrir 6 meses son{" "}
-              <span className="font-semibold text-foreground">{money(emergency.estimate.monthly * 6)}</span>.
+              Gastan unos <span className="tabular-nums">{money(emergency.estimate.monthly)}</span> por mes en lo esencial. Cubrir 6 meses son{" "}
+              <span className="font-semibold tabular-nums text-foreground">{money(emergency.estimate.monthly * 6)}</span>.
             </p>
           )}
         </section>
@@ -347,7 +407,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 </p>
               )}
             </div>
-            <Link href="/presupuestos" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">Editar ›</Link>
+            <div className="flex shrink-0 items-center gap-1">
+              <EyeButton id="presupuestos" />
+              <Link href="/presupuestos" className="btn-ghost px-3 py-1.5 text-sm">Editar ›</Link>
+            </div>
           </div>
           <BudgetList rows={budgets} currency={cur} />
         </section>
@@ -356,7 +419,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       <section className="card space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-semibold">{personal ? "Tus proyectos" : "Proyectos"}</h2>
-          <Link href="/proyectos" className="btn-ghost shrink-0 px-3 py-1.5 text-sm">Ver todos ›</Link>
+          <div className="flex shrink-0 items-center gap-1">
+            <EyeButton id="proyectos" />
+            <Link href="/proyectos" className="btn-ghost px-3 py-1.5 text-sm">Ver todos ›</Link>
+          </div>
         </div>
         {projectRows.length === 0 ? (
           <p className="text-sm text-muted">

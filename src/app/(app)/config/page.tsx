@@ -8,11 +8,13 @@ import {
   updateHousehold,
   updateMember,
   saveRates,
+  addPerson,
 } from "../actions";
 import { CURRENCIES, CURRENCY_SYMBOL } from "@/lib/currency";
 import { CURRENCY_NAMES } from "@/lib/format";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: PageProps<"/config">) {
+  const params = await searchParams;
   const ctx = await getContext();
   const pendingInvite = ctx.members.some((m) => !m.user_id);
   const main = ctx.isPersonal ? "ARS" : ctx.space.currency;
@@ -23,6 +25,7 @@ export default async function SettingsPage() {
         <h1 className="text-2xl font-bold">Ajustes</h1>
         <p className="text-sm text-muted">De {ctx.isPersonal ? "tus finanzas personales" : spaceLabel(ctx.space)}</p>
       </div>
+      {typeof params.error === "string" && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">{params.error}</p>}
 
       {!ctx.isPersonal && (
       <section className="card space-y-3">
@@ -74,9 +77,35 @@ export default async function SettingsPage() {
                 defaultValue={Number(m.monthly_income) ? String(m.monthly_income) : ""}
               />
             </div>
+            {!ctx.isPersonal && (
+              <div className="w-24">
+                <label className="label" htmlFor={`sub-${m.id}`}>Subgrupo</label>
+                <input className="input" id={`sub-${m.id}`} name="subgroup" placeholder="Ej: Lai" defaultValue={m.subgroup ?? ""} />
+              </div>
+            )}
             <button className="btn-ghost">✓</button>
           </form>
         ))}
+        {!ctx.isPersonal && (
+          <>
+            <p className="text-xs text-muted">
+              Subgrupo: quienes tienen el mismo (por ejemplo, &quot;Lai&quot; para una pareja) se dividen los gastos como un grupo.
+              Al cargar un gasto elegís qué subgrupos participan.
+            </p>
+            <form action={addPerson} className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
+              <div className="min-w-0 flex-1">
+                <label className="label" htmlFor="new-person">Sumar persona sin cuenta</label>
+                <input className="input" id="new-person" name="name" placeholder="Nombre" required />
+              </div>
+              <div className="w-24">
+                <label className="label" htmlFor="new-sub">Subgrupo</label>
+                <input className="input" id="new-sub" name="subgroup" placeholder="Ej: Naty" />
+              </div>
+              <button className="btn-ghost">Sumar</button>
+            </form>
+            <p className="text-xs text-muted">Si después crea su cuenta y entra con el código usando el mismo nombre, queda unida a sus gastos.</p>
+          </>
+        )}
       </section>
 
       <section className="card space-y-3">

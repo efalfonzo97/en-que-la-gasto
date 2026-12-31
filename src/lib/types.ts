@@ -5,6 +5,8 @@ export type Member = {
   name: string;
   monthly_income: number;
   role?: "admin" | "miembro";
+  /** Subgrupo dentro del grupo (por ejemplo "Lai"). Vacío = va sola. */
+  subgroup?: string | null;
 };
 
 export type SpaceKind = "personal" | "hogar" | "viaje" | "otro";
