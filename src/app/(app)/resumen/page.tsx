@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getContext, spaceLabel } from "@/lib/data";
 import { CURRENCY_NAMES, currentMonth, formatMoney, isMonth, monthLabel, monthRange, shiftMonth } from "@/lib/format";
 import { categoryBreakdown, monthSummary } from "@/lib/summary";
-import { loadSpaceData } from "@/lib/space-data";
+import { loadSpaceData, mainCurrency } from "@/lib/space-data";
 import { withQuery } from "@/lib/view";
 
 const RANGES = [3, 6, 12];
@@ -23,7 +23,7 @@ export default async function SummaryPage({ searchParams }: PageProps<"/resumen"
   const first = custom ? (params.desde as string) : shiftMonth(last, -(count - 1));
   const months = monthsBetween(first, last);
   // Lo personal se suma en pesos; cada grupo, en su moneda.
-  const cur = ctx.isPersonal ? "ARS" : ctx.space.currency;
+  const cur = mainCurrency(ctx);
   const money = (v: number) => formatMoney(v, cur);
 
   const data = await loadSpaceData(ctx, monthRange(first).start, monthRange(months[months.length - 1]).next);

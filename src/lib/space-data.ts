@@ -6,6 +6,7 @@ import {
   getMembersIn,
   getRangeTransactionsIn,
 } from "@/lib/queries";
+import { toMainCurrency } from "@/lib/currency";
 import { mapCategoriesToPersonal, personalFixed, personalLens, type LensTx } from "@/lib/personal";
 
 /**
@@ -19,8 +20,9 @@ export async function loadSpaceData(ctx: AppContext, start: string, next: string
       getRangeTransactionsIn(ctx, [ctx.space.id], start, next),
       getFixedExpensesIn(ctx, [ctx.space.id]),
     ]);
+    const lens = transactions.map((t) => ({ ...t, fullAmount: t.amount, isShare: false, spaceName: null })) as LensTx[];
     return {
-      transactions: transactions.map((t) => ({ ...t, fullAmount: t.amount, isShare: false, spaceName: null })) as LensTx[],
+      transactions: toMainCurrency(lens, mainCurrency(ctx), ctx.rates),
       raw: transactions,
       fixed,
       members: ctx.members,
@@ -37,12 +39,17 @@ export async function loadSpaceData(ctx: AppContext, start: string, next: string
   ]);
   const lens = lensFor(ctx, raw, members, categories);
   return {
-    transactions: lens.transactions,
+    transactions: toMainCurrency(lens.transactions, mainCurrency(ctx), ctx.rates),
     raw,
     fixed: personalFixed(fixed, ctx.spaces, lens.membersBySpace) as FixedExpense[],
     members: [ctx.me] as Member[],
     categories: categories as Category[],
   };
+}
+
+/** Moneda de los totales: lo personal en pesos, cada grupo en la suya. */
+export function mainCurrency(ctx: AppContext) {
+  return ctx.isPersonal ? "ARS" : ctx.space.currency;
 }
 
 /** Arma la vista personal de una lista de movimientos de todos los espacios. */

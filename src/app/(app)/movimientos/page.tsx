@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getContext } from "@/lib/data";
 import { CURRENCY_NAMES, PERIODS, addDays, formatCompact, formatDay, formatMoney, monthLabel, resolveRange } from "@/lib/format";
 import { getFixedExpenses, getMembersIn, getMonthTransactions, getProjectsIn } from "@/lib/queries";
-import { loadSpaceData } from "@/lib/space-data";
+import { loadSpaceData, mainCurrency } from "@/lib/space-data";
 import { categoryBreakdown } from "@/lib/summary";
 import { getView, isMine, isMyFixed, withQuery } from "@/lib/view";
 import { sharesLabel } from "@/lib/split";
@@ -41,7 +41,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
   ]);
   const all = data.transactions;
   // Lo personal se suma en pesos; cada grupo, en su moneda.
-  const cur = ctx.isPersonal ? "ARS" : ctx.space.currency;
+  const cur = mainCurrency(ctx);
   const money = (v: number) => formatMoney(v, cur);
   const formatCompactCur = (v: number) => formatCompact(v, cur);
   const categories = data.categories;
@@ -338,7 +338,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/mov
                         </span>
                         <span className={`font-semibold tabular-nums ${t.type === "ingreso" ? "text-income" : ""}`}>
                           {sign}
-                          {formatMoney(t.amount, t.currency)}
+                          {t.origCurrency ? formatMoney(t.origAmount ?? 0, t.origCurrency) : formatMoney(t.amount, t.currency)}
                         </span>
                       </Link>
                     </li>

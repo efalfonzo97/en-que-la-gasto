@@ -230,3 +230,17 @@ export async function toggleAccountArchived(formData: FormData) {
     .eq("id", str(formData, "id"));
   refresh();
 }
+
+/** Guarda las cotizaciones del espacio: cuánto vale cada moneda en la principal. */
+export async function saveRates(formData: FormData) {
+  const { supabase, space } = await getContext();
+  const main = space.kind === "personal" ? "ARS" : space.currency;
+  const rates: Record<string, number> = {};
+  for (const c of ["ARS", "USD", "BRL"]) {
+    if (c === main) continue;
+    const value = parseAmount(str(formData, `rate_${c}`));
+    if (value && value > 0) rates[c] = value;
+  }
+  await supabase.from("households").update({ rates }).eq("id", space.id);
+  refresh();
+}

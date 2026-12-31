@@ -18,7 +18,8 @@ import { BudgetList } from "@/components/budget-list";
 import { projectProgress } from "@/lib/projects";
 import { monthSummary } from "@/lib/summary";
 import { withQuery } from "@/lib/view";
-import { loadSpaceData, lensFor } from "@/lib/space-data";
+import { loadSpaceData, lensFor, mainCurrency } from "@/lib/space-data";
+import { toMainCurrency } from "@/lib/currency";
 import { sharesBySpace } from "@/lib/personal";
 import { groupBalances, simplifyDebts } from "@/lib/balances";
 import { carryOver } from "@/lib/closing";
@@ -44,7 +45,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const { next } = monthRange(month);
   const savingSpaces = personal ? ctx.spaces.map((s) => s.id) : [ctx.space.id];
   // Lo personal se suma en pesos; cada grupo, en su moneda.
-  const cur = personal ? "ARS" : ctx.space.currency;
+  const cur = mainCurrency(ctx);
   const money = (v: number) => formatMoney(v, cur);
 
   const [data, allProjects, budgetData, emergency, closingData, savingsRaw, groupExpenses, settlementData] = await Promise.all([
@@ -69,11 +70,11 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   if (personal) {
     const ids = ctx.spaces.map((sp) => sp.id);
     const [members, categories] = await Promise.all([getMembersIn(ctx, ids), getCategoriesIn(ctx, ids)]);
-    savedTotal = lensFor(ctx, savingsRaw, members, categories)
-      .transactions.filter((t) => t.currency === cur)
+    savedTotal = toMainCurrency(lensFor(ctx, savingsRaw, members, categories).transactions, cur, ctx.rates)
+      .filter((t) => t.currency === cur)
       .reduce((sum, t) => sum + t.amount, 0);
   } else {
-    savedTotal = savingsRaw.filter((t) => t.currency === cur).reduce((sum, t) => sum + t.amount, 0);
+    savedTotal = toMainCurrency(savingsRaw, cur, ctx.rates).filter((t) => t.currency === cur).reduce((sum, t) => sum + t.amount, 0);
   }
 
   // Lo que sobró del mes anterior: solo suma si se confirmó.
@@ -93,7 +94,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   );
   const contributions = projects.length ? await getContributions(ctx, projects.map((p) => p.id)) : [];
   const projectRows = projects.map((p) => ({ project: p, progress: projectProgress(p, contributions, ctx.members) }));
-  const budgets = budgetRows(budgetData.budgets, ctx.categories, rawMonth, cur);
+  const budgets = budgetRows(budgetData.budgets, ctx.categories, toMainCurrency(rawMonth, cur, ctx.rates), cur);
   const overBudget = budgets.filter((b) => b.level !== "ok").length;
   const emergencyMonths = emergency.fund?.months ?? 6;
   const groupShares = personal ? sharesBySpace(transactions) : [];
@@ -119,7 +120,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       pct: s.sharedTotal ? (p.contributed / s.sharedTotal) * 100 : 0,
       color: MEMBER_COLORS[i % MEMBER_COLORS.length],
     }));
-  const debts = shared ? simplifyDebts(groupBalances(groupExpenses, settlementData.settlements, ctx.members, cur)) : [];
+  const debts = shared ? simplifyDebts(groupBalances(toMainCurrency(groupExpenses, cur, ctx.rates), settlementData.settlements, ctx.members, cur)) : [];
   const memberName = (id: string) => (id === ctx.me.id ? "vos" : (ctx.members.find((m) => m.id === id)?.name ?? "alguien"));
   const prevLabel = monthLabel(carry.prevMonth).split(" ")[0].toLowerCase();
 

@@ -7,11 +7,15 @@ import {
   toggleCategoryArchived,
   updateHousehold,
   updateMember,
+  saveRates,
 } from "../actions";
+import { CURRENCIES, CURRENCY_SYMBOL } from "@/lib/currency";
+import { CURRENCY_NAMES } from "@/lib/format";
 
 export default async function SettingsPage() {
   const ctx = await getContext();
   const pendingInvite = ctx.members.some((m) => !m.user_id);
+  const main = ctx.isPersonal ? "ARS" : ctx.space.currency;
 
   return (
     <div className="space-y-6">
@@ -73,6 +77,30 @@ export default async function SettingsPage() {
             <button className="btn-ghost">✓</button>
           </form>
         ))}
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Cotizaciones</h2>
+        <p className="text-sm text-muted">
+          Para que los movimientos en otras monedas entren en los totales y en las cuentas, pasados a {CURRENCY_NAMES[main]}.
+          Vacío = esa moneda no entra.
+        </p>
+        <form action={saveRates} className="space-y-2">
+          {CURRENCIES.filter((c) => c !== main).map((c) => (
+            <div key={c} className="flex items-center gap-2 text-sm">
+              <label htmlFor={`rate-${c}`} className="w-16 shrink-0">1 {CURRENCY_SYMBOL[c]} =</label>
+              <input
+                className="input flex-1"
+                id={`rate-${c}`}
+                name={`rate_${c}`}
+                inputMode="decimal"
+                defaultValue={ctx.rates[c] ? String(ctx.rates[c]).replace(".", ",") : ""}
+              />
+              <span className="w-10 shrink-0 text-muted">{CURRENCY_SYMBOL[main]}</span>
+            </div>
+          ))}
+          <button className="btn-ghost w-full">Guardar cotizaciones</button>
+        </form>
       </section>
 
       <section className="card space-y-3">

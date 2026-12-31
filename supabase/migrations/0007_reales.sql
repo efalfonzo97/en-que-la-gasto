@@ -14,3 +14,8 @@ alter table public.accounts add constraint accounts_currency_check
 alter table public.households drop constraint if exists households_currency_check;
 alter table public.households add constraint households_currency_check
   check (currency in ('ARS', 'USD', 'BRL'));
+
+-- Cotizaciones de cada espacio para pasar otras monedas a la moneda principal,
+-- por ejemplo {"BRL": 250, "USD": 1200} en un espacio en pesos
+-- (1 real = 250 pesos). Vacío = las otras monedas no entran en los totales.
+alter table public.households add column if not exists rates jsonb not null default '{}'::jsonb;
