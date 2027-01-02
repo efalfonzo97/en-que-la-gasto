@@ -52,7 +52,8 @@ export function parseShares(raw: string, members: Member[]): Shares {
   for (const m of members) {
     const value = Number(input[m.id] ?? 0);
     if (!Number.isFinite(value) || value < 0 || value > 100) throw new Error("Cada porcentaje tiene que estar entre 0 y 100.");
-    result[m.id] = round2(value);
+    // 4 decimales: así un importe cargado a mano se mantiene exacto.
+    result[m.id] = Math.round(value * 10000) / 10000;
   }
   const total = Object.values(result).reduce((s, v) => s + v, 0);
   if (Math.abs(total - 100) > 0.5) throw new Error(`El reparto tiene que sumar 100% (ahora suma ${formatPct(round2(total))}%).`);
