@@ -7,6 +7,7 @@ import { parseAmount } from "@/lib/import";
 import { SplitField } from "@/components/split-field";
 import { SubgroupSplitField } from "@/components/subgroup-split-field";
 import { hasSubgroups } from "@/lib/subgroups";
+import { ReimbursedField } from "@/components/reimbursed-field";
 
 type Props = {
   members: Member[];
@@ -38,6 +39,7 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
   const initialFor = (t: TxType) => (tx && tx.type === t ? (tx.for_member ?? "compartido") : t === "ingreso" ? meId : "compartido");
   const [forMember, setForMember] = useState(() => initialFor(tx?.type ?? "egreso"));
   const [currency, setCurrency] = useState(tx?.currency ?? defaultCurrency);
+  const [paidBy, setPaidBy] = useState(tx ? (tx.paid_by ?? meId) : meId);
   const [amountText, setAmountText] = useState(tx ? String(tx.amount).replace(".", ",") : "");
   const showSplit = type === "egreso" && forMember === "compartido";
   // Por defecto lo pagó quien carga: solo se elige si es propio o compartido (del hogar).
@@ -139,7 +141,7 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label" htmlFor="paid_by">{type === "ingreso" ? "Lo cobró" : "Pagó"}</label>
-              <select className="input" id="paid_by" name="paid_by" defaultValue={tx ? (tx.paid_by ?? "") : meId}>
+              <select className="input" id="paid_by" name="paid_by" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
@@ -218,6 +220,18 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
         ) : (
           <SplitField members={members} defaultShares={tx?.shares ?? null} amount={parseAmount(amountText)} currency={currency} />
         )
+      )}
+
+      {showSplit && members.length > 1 && (
+        <>
+          <input type="hidden" name="reimbursed_shown" value="1" />
+          <ReimbursedField
+            key={detailed ? paidBy : meId}
+            members={members}
+            payerId={detailed ? paidBy : meId}
+            defaultValue={Array.isArray(tx?.reimbursed) ? tx.reimbursed : []}
+          />
+        </>
       )}
 
       <label className="flex items-center gap-2 text-sm">

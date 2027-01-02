@@ -3,7 +3,7 @@ import { monthRange } from "@/lib/format";
 import type { Budget, Category, EmergencyFund, FixedExpense, Member, Project, Transaction } from "@/lib/types";
 
 const TX_FIELDS =
-  "id, household_id, date, type, status, paid_by, for_member, category_id, description, amount, currency, account_id, fixed_expense_id, note, shares, project_id, project_amount";
+  "id, household_id, date, type, status, paid_by, for_member, category_id, description, amount, currency, account_id, fixed_expense_id, note, shares, project_id, project_amount, reimbursed";
 
 export async function getMonthTransactions(ctx: AppContext, month: string) {
   const { start, next } = monthRange(month);

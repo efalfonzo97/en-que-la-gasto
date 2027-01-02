@@ -33,6 +33,7 @@ Stack: Next.js (App Router) en Vercel + Supabase (Auth y Postgres con RLS).
    - `0006_espacios_grupos.sql` (espacio personal, grupos, cierre de mes y saldar). Solo agrega tablas, columnas y funciones: no cambia los datos cargados. El hogar que ya existe queda como grupo "Hogar" y quienes ya tienen cuenta lo administran.
    - `0007_reales.sql` (reales como moneda de movimientos, medios de pago y grupos).
    - `0008_subgrupos.sql` (subgrupos dentro de un grupo y personas sin cuenta).
+   - `0009_partes_pagadas.sql` (quiénes ya le pasaron su parte a quien pagó un gasto compartido).
 
    Todos se pueden volver a correr sin problema. En un proyecto que ya estaba andando, alcanza con correr los que falten.
 3. En **Authentication > URL Configuration**, poner la URL de Vercel como *Site URL* (por ejemplo `https://en-que-la-gasto.vercel.app`) y agregar `https://en-que-la-gasto.vercel.app/**` en *Redirect URLs*.

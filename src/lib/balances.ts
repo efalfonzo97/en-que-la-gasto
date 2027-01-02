@@ -1,6 +1,6 @@
 import type { Member, Transaction } from "@/lib/types";
 import type { Settlement } from "@/lib/queries";
-import { resolveShares } from "@/lib/split";
+import { paidAmounts, resolveShares } from "@/lib/split";
 
 /**
  * Saldo acumulado de cada persona del grupo, en pesos: lo que pagó menos lo que
@@ -14,7 +14,7 @@ export function groupBalances(expenses: Transaction[], settlements: Settlement[]
   };
   for (const t of expenses) {
     if (t.type !== "egreso" || t.status !== "pagado" || t.currency !== currency || !t.paid_by) continue;
-    add(t.paid_by, t.amount);
+    for (const [id, value] of Object.entries(paidAmounts(t, members))) add(id, value);
     const shares = resolveShares(t, members);
     for (const m of members) add(m.id, -(t.amount * (shares[m.id] ?? 0)) / 100);
   }
