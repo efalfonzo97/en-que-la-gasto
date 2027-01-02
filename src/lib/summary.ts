@@ -80,6 +80,8 @@ export function monthSummary(
     upcoming,
     /** Hay movimientos en otras monedas que no entran en los totales. */
     hasUsd: transactions.some((t) => t.currency !== currency),
+    /** Totales del mes en cada una de las otras monedas (las que no se pasaron a la principal). */
+    others: otherCurrencies(transactions, currency, memberId),
   };
 }
 
@@ -100,4 +102,19 @@ export function categoryBreakdown(
   if (other > 0) rows.push({ id: "sin", name: "Sin categoría", emoji: "📦", total: other });
   rows.sort((a, b) => b.total - a.total);
   return { total, rows };
+}
+
+/** Ingresos, egresos y ahorro del mes en cada moneda distinta de la principal. */
+function otherCurrencies(transactions: Transaction[], currency: string, memberId: string | null) {
+  const list = transactions.filter(
+    (t) => t.currency !== currency && t.status === "pagado" && (!memberId || isMine(t, memberId)),
+  );
+  const codes = [...new Set(list.map((t) => t.currency))].sort();
+  return codes.map((code) => {
+    const mine = list.filter((t) => t.currency === code);
+    const income = sum(mine.filter((t) => t.type === "ingreso"));
+    const spent = sum(mine.filter((t) => t.type === "egreso"));
+    const saved = sum(mine.filter((t) => t.type === "transferencia"));
+    return { currency: code, income, spent, saved, available: income - spent - saved };
+  });
 }
