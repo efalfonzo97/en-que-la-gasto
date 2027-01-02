@@ -173,6 +173,30 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             <span className="block truncate text-sm font-bold tabular-nums text-blue-700 dark:text-blue-300">{money(s.saved)}</span>
           </Link>
         </div>
+        {s.others.map((o) => (
+          <div key={o.currency} className="space-y-1">
+            <span className="block text-xs font-medium text-muted">En {CURRENCY_NAMES[o.currency]?.toLowerCase() ?? o.currency}</span>
+            <div className="grid grid-cols-3 gap-2">
+              <span className="rounded-xl bg-emerald-50 p-2.5 dark:bg-emerald-950/40">
+                <span className="block text-xs text-muted">Ingresos</span>
+                <span className="block truncate text-sm font-bold tabular-nums text-income">{formatMoney(o.income, o.currency)}</span>
+              </span>
+              <span className="rounded-xl bg-red-50 p-2.5 dark:bg-red-950/40">
+                <span className="block text-xs text-muted">Egresos</span>
+                <span className="block truncate text-sm font-bold tabular-nums text-danger">{formatMoney(o.spent, o.currency)}</span>
+              </span>
+              <span className="rounded-xl bg-blue-50 p-2.5 dark:bg-blue-950/40">
+                <span className="block text-xs text-muted">Ahorro</span>
+                <span className="block truncate text-sm font-bold tabular-nums text-blue-700 dark:text-blue-300">{formatMoney(o.saved, o.currency)}</span>
+              </span>
+            </div>
+          </div>
+        ))}
+        {s.others.length > 0 && (
+          <p className="text-xs text-muted">
+            Si cargás la cotización en <Link href="/config" className="text-accent">Ajustes</Link>, se suman a los {CURRENCY_NAMES[cur]?.toLowerCase() ?? cur}.
+          </p>
+        )}
         {groupShares.length > 0 && (
           <p className="importe text-xs text-muted">
             Incluye tu parte de lo compartido: {groupShares.map((g) => `${g.name} ${money(g.total)}`).join(" y ")}.
@@ -224,6 +248,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               </span>
             </li>
           )}
+          {s.others.filter((o) => o.income > 0).map((o) => (
+            <li key={o.currency} className="flex justify-between gap-2 py-2">
+              <span>Disponible en {CURRENCY_NAMES[o.currency]?.toLowerCase() ?? o.currency}</span>
+              <span className={`font-semibold tabular-nums ${o.available < 0 ? "text-danger" : ""}`}>{formatMoney(o.available, o.currency)}</span>
+            </li>
+          ))}
           <li className="flex justify-between gap-2 py-2">
             <span>Ahorrado en proyectos y ahorros</span>
             <span className="font-semibold tabular-nums text-violet-700 dark:text-violet-300">{money(savedTotal)}</span>
@@ -263,7 +293,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             ))}
           </ul>
         </div>
-        {s.hasUsd && <p className="text-xs text-muted">Los movimientos en otras monedas no entran en estos totales (van en {CURRENCY_NAMES[cur] ?? cur}).</p>}
+        {s.hasUsd && <p className="text-xs text-muted">El gráfico va en {CURRENCY_NAMES[cur]?.toLowerCase() ?? cur}. Lo que está en otras monedas sin cotización figura arriba, aparte.</p>}
       </section>
 
       {shared && (
