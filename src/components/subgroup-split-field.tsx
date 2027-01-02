@@ -24,7 +24,7 @@ export function SubgroupSplitField({ members, defaultShares, amount, currency }:
   if (manual) {
     return (
       <div className="space-y-2">
-        <SplitField members={members} defaultShares={defaultShares} amount={amount} />
+        <SplitField members={members} defaultShares={defaultShares} amount={amount} currency={currency} />
         <button type="button" className="text-sm text-accent" onClick={() => setManual(false)}>
           Dividir por subgrupos
         </button>

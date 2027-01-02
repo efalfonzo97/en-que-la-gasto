@@ -216,7 +216,7 @@ export function TransactionForm({ members, categories, accounts, meId, today, tr
         hasSubgroups(members) ? (
           <SubgroupSplitField members={members} defaultShares={tx?.shares ?? null} amount={parseAmount(amountText)} currency={currency} />
         ) : (
-          <SplitField members={members} defaultShares={tx?.shares ?? null} amount={parseAmount(amountText)} />
+          <SplitField members={members} defaultShares={tx?.shares ?? null} amount={parseAmount(amountText)} currency={currency} />
         )
       )}
 
