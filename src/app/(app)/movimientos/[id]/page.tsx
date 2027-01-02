@@ -78,7 +78,11 @@ export default async function EditTransactionPage({ params }: PageProps<"/movimi
               Pagó {payer.name}.{" "}
               {parts
                 .filter((p) => p.member.id !== payer.id && p.amount > 0)
-                .map((p) => `${formatMoney(p.amount, tx.currency)} de ${p.member.name} quedan a favor de ${payer.name}.`)
+                .map((p) =>
+                  (tx.reimbursed ?? []).includes(p.member.id)
+                    ? `${p.member.name} ya le pasó sus ${formatMoney(p.amount, tx.currency)}.`
+                    : `${formatMoney(p.amount, tx.currency)} de ${p.member.name} quedan a favor de ${payer.name}.`,
+                )
                 .join(" ")}
             </p>
           )}

@@ -1,5 +1,5 @@
 import type { Category, FixedExpense, Member, Transaction } from "@/lib/types";
-import { resolveShares } from "@/lib/split";
+import { paidAmounts, resolveShares } from "@/lib/split";
 import { isMine, isMyFixed } from "@/lib/view";
 
 type FixedRow = { fixed: FixedExpense; payment: Transaction | null };
@@ -33,7 +33,7 @@ export function monthSummary(
   // Gastos compartidos del hogar: cuánto puso cada uno y cuánto le corresponde según el reparto.
   const sharedSpent = allArs.filter((t) => t.status === "pagado" && t.type === "egreso" && !t.for_member);
   const perMember = members.map((m) => {
-    const contributed = sum(sharedSpent.filter((t) => t.paid_by === m.id));
+    const contributed = sharedSpent.reduce((s, t) => s + (paidAmounts(t, members)[m.id] ?? 0), 0);
     const share = sharedSpent.reduce((s, t) => s + (t.amount * (resolveShares(t, members)[m.id] ?? 0)) / 100, 0);
     const monthIncome = sum(
       allArs.filter((t) => t.status === "pagado" && t.type === "ingreso" && t.paid_by === m.id),

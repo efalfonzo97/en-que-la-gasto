@@ -18,6 +18,29 @@ export function resolveShares(
   return Object.fromEntries(members.map((m) => [m.id, Number(item.shares?.[m.id] ?? 0)]));
 }
 
+/**
+ * Cuánta plata puso de verdad cada persona en un gasto: quien pagó pone todo,
+ * menos las partes de quienes ya se la devolvieron, que figuran poniendo su parte.
+ */
+export function paidAmounts(
+  t: Pick<Transaction, "amount" | "paid_by" | "for_member" | "shares" | "reimbursed">,
+  members: Member[],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!t.paid_by) return out;
+  out[t.paid_by] = t.amount;
+  const back = Array.isArray(t.reimbursed) ? t.reimbursed : [];
+  if (t.for_member || back.length === 0) return out;
+  const shares = resolveShares(t, members);
+  for (const id of new Set(back)) {
+    if (id === t.paid_by || !(id in shares)) continue;
+    const part = (t.amount * (shares[id] ?? 0)) / 100;
+    out[id] = (out[id] ?? 0) + part;
+    out[t.paid_by] -= part;
+  }
+  return out;
+}
+
 /** Cuánto le corresponde a cada miembro de un movimiento. */
 export function splitAmounts(tx: Pick<Transaction, "amount" | "for_member" | "shares">, members: Member[]) {
   const shares = resolveShares(tx, members);

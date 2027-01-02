@@ -70,6 +70,8 @@ export type Transaction = {
   fixed_expense_id: string | null;
   note: string | null;
   shares: Shares;
+  /** Quienes ya le pasaron su parte a quien pagó (migración 0009). */
+  reimbursed?: string[] | null;
   project_id: string | null;
   /** Lo que suma al proyecto en su moneda. null = el mismo importe. */
   project_amount: number | null;

@@ -57,6 +57,17 @@ export async function saveTransaction(_: FormState, formData: FormData): Promise
     paid_by: orNull(str(formData, "paid_by")),
     for_member: forMember,
     shares,
+    // Solo en gastos compartidos: quiénes ya le pasaron su parte a quien pagó.
+    ...(formData.has("reimbursed_shown")
+      ? {
+          reimbursed:
+            type === "egreso" && !forMember
+              ? [...new Set(formData.getAll("reimbursed").map(String))].filter(
+                  (id) => id !== str(formData, "paid_by") && members.some((m) => m.id === id),
+                )
+              : [],
+        }
+      : {}),
     account_id: orNull(str(formData, "account_id")),
     note: str(formData, "note") || null,
     // Solo se toca el vínculo con el fijo si el formulario lo mostró.
